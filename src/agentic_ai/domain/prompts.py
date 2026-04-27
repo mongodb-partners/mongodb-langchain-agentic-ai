@@ -1,6 +1,6 @@
 """Domain-specific system prompts. Replace this module to adapt to a new industry.
 
-The reference uses a neutral "knowledge base + support" voice. A telco/GEP/finance/healthcare
+The reference uses a neutral "knowledge base + support" voice. A telco/SCM/finance/healthcare
 adaptation swaps only the strings below.
 """
 from __future__ import annotations
