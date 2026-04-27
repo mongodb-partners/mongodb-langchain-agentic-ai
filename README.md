@@ -137,7 +137,7 @@ Two-tier:
 
 | Tier        | Command                        | Requires                                       |
 | ----------- | ------------------------------ | ---------------------------------------------- |
-| Unit        | `uv run pytest`                | Nothing uses `mongomock` + fakes               |
+| Unit        | `uv run pytest`                | Nothing; uses `mongomock` + fakes               |
 | Integration | `uv run pytest -m integration` | `ATLAS_URI` env var pointing at a live cluster |
 
 Quality gates: `ruff check` and `mypy --strict` gate CI; domain isolation is enforced by a
