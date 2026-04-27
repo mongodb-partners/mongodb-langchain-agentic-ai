@@ -1,0 +1,8 @@
+{
+  "dependencies": ["."],
+  "graphs": {
+    "agentic_ai": "./src/agentic_ai/graph.py:build_graph"
+  },
+  "env": ".env",
+  "python_version": "3.11"
+}

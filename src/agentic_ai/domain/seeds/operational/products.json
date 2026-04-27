@@ -1,0 +1,7 @@
+[
+  {"_id": "sku_A100", "name": "Reference-Arch Starter Plan",  "price":   49.99, "category": "subscription"},
+  {"_id": "sku_B200", "name": "Reference-Arch Team Plan",     "price":  249.00, "category": "subscription"},
+  {"_id": "sku_C300", "name": "Reference-Arch Enterprise",    "price":  899.00, "category": "subscription"},
+  {"_id": "sku_D400", "name": "Premium Support Add-On (1y)",  "price":  189.50, "category": "addon"},
+  {"_id": "sku_E500", "name": "Architecture Review Workshop", "price": 1299.00, "category": "service"}
+]

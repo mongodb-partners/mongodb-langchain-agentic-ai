@@ -1,0 +1,34 @@
+[
+  {
+    "text": "Atlas Vector Search enables semantic retrieval over your operational data by letting you index embedding vectors alongside the documents they describe and query them with the $vectorSearch aggregation stage.",
+    "metadata": {"source": "docs/vector-search-overview", "category": "search"}
+  },
+  {
+    "text": "LangGraph StateGraph lets you compose stateful multi-agent systems. The supervisor pattern routes each turn to a specialist agent, collecting the final answer after one or more hops.",
+    "metadata": {"source": "docs/langgraph-supervisor", "category": "orchestration"}
+  },
+  {
+    "text": "MongoDBSaver persists LangGraph checkpoints to two collections — `checkpoints` for full state snapshots and `checkpoint_writes` for pending writes within a super-step — so conversations resume exactly where they left off.",
+    "metadata": {"source": "docs/mongodb-saver", "category": "persistence"}
+  },
+  {
+    "text": "MongoDBStore is a cross-thread long-term memory store. Namespacing items by (user_id, scope) and enabling the vector index lets agents recall facts semantically even across separate threads.",
+    "metadata": {"source": "docs/mongodb-store", "category": "memory"}
+  },
+  {
+    "text": "The MongoDB Atlas Semantic Cache de-duplicates LLM calls by storing {prompt, response, embedding} and returning the cached answer when a new prompt's embedding is sufficiently similar.",
+    "metadata": {"source": "docs/semantic-cache", "category": "performance"}
+  },
+  {
+    "text": "MongoDBDatabaseToolkit exposes read-oriented tools for a data agent to introspect schema and run aggregation pipelines. Always wrap it with a safety layer that forbids destructive stages and collections starting with an underscore.",
+    "metadata": {"source": "docs/database-toolkit", "category": "tools"}
+  },
+  {
+    "text": "Atlas Stream Processing connects a Kafka source to Atlas via $source/$merge. A tumbling window can roll up events before they are upserted into a collection, where a change-stream worker can then fan them out into your knowledge base.",
+    "metadata": {"source": "docs/stream-processing", "category": "streaming"}
+  },
+  {
+    "text": "Voyage AI's voyage-3.5 embedding model produces 1024-dimensional vectors optimized for retrieval; pair it with rerank-2.5 to boost top-k precision after the initial vector search.",
+    "metadata": {"source": "docs/voyage-embeddings", "category": "embeddings"}
+  }
+]

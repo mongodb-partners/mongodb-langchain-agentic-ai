@@ -1,0 +1,14 @@
+[
+  {
+    "text": "LangChain integrates with MongoDB Atlas. MongoDB Atlas hosts Vector Search. Vector Search indexes Voyage embeddings.",
+    "metadata": {"source": "kg/integrations"}
+  },
+  {
+    "text": "The supervisor routes requests to the reasoning agent, the data agent, the search agent, and the writing agent. The data agent uses MongoDBDatabaseToolkit. The search agent uses MongoDBAtlasVectorSearch and MongoDBGraphStore.",
+    "metadata": {"source": "kg/agents"}
+  },
+  {
+    "text": "Atlas Stream Processing reads from Kafka and writes to MongoDB collections. The stream worker watches change streams on stream_events and upserts embeddings into knowledge_base.",
+    "metadata": {"source": "kg/streaming"}
+  }
+]

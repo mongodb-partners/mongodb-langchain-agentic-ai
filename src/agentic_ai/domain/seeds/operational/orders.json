@@ -1,0 +1,7 @@
+[
+  {"_id": "ord_1001", "customer_id": "cust_001", "total": 1299.00, "status": "shipped",   "created_at": "2026-04-10T10:02:00Z"},
+  {"_id": "ord_1002", "customer_id": "cust_001", "total":  189.50, "status": "delivered", "created_at": "2026-03-22T14:15:00Z"},
+  {"_id": "ord_1003", "customer_id": "cust_002", "total":   49.99, "status": "delivered", "created_at": "2026-04-02T09:30:00Z"},
+  {"_id": "ord_1004", "customer_id": "cust_003", "total":  899.00, "status": "processing","created_at": "2026-04-18T16:45:00Z"},
+  {"_id": "ord_1005", "customer_id": "cust_004", "total":  249.00, "status": "shipped",   "created_at": "2026-04-19T08:00:00Z"}
+]

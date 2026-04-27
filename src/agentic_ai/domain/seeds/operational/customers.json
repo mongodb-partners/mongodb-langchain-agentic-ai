@@ -1,0 +1,6 @@
+[
+  {"_id": "cust_001", "name": "Alice Johnson", "email": "alice@example.com", "tier": "enterprise", "region": "us-east"},
+  {"_id": "cust_002", "name": "Bob Martinez", "email": "bob@example.com", "tier": "standard", "region": "us-west"},
+  {"_id": "cust_003", "name": "Carla Nguyen", "email": "carla@example.com", "tier": "enterprise", "region": "eu-central"},
+  {"_id": "cust_004", "name": "Diego Silva", "email": "diego@example.com", "tier": "standard", "region": "sa-east"}
+]
