@@ -9,6 +9,8 @@ and LangSmith observability / evals / deployment.
 Adapt to **any** industry (telco, logistics, finance, healthcare, etc.) by replacing only
 `src/agentic_ai/domain/` no changes to persistence, tools, agents, graph, or interfaces.
 
+![MongoDB Langchain Agentic AI Architecture](docs/langchain_mongodb_arch.png)
+
 ---
 
 ## What's in the box
