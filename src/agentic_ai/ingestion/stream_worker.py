@@ -108,7 +108,15 @@ def run_with_backoff(
 
     - ``max_attempts=None`` → run forever (production default).
     - ``base_delay`` is the first backoff; each failure doubles, capped at ``cap``.
+
+    Calls :func:`ensure_indexes` once at startup so the vector index on
+    ``knowledge_base`` exists before ``run_once`` starts writing embedded docs.
+    Without this, a worker started before anyone ran ``seed`` would ingest into
+    a collection with no vector index, silently breaking retrieval.
     """
+    from ..persistence.indexes import ensure_indexes
+
+    ensure_indexes()
     attempt = 0
     failures = 0
     while True:

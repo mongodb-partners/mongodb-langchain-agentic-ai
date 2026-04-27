@@ -6,14 +6,16 @@ malformed output. Enforces the ``MAX_HOPS`` safety bound.
 from __future__ import annotations
 
 import logging
-from typing import Any
+from typing import Any, Optional
 
 from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
+from langchain_core.runnables import RunnableConfig
 from pydantic import BaseModel, Field
 
 from ..config import get_settings
 from ..domain_pack import get_prompts
 from ..models import get_llm
+from ._history import sanitize_for_bedrock
 from .state import AgentState, Destination
 
 log = logging.getLogger(__name__)
@@ -41,7 +43,18 @@ class RouteDecision(BaseModel):
     next: Destination = Field(..., description="The next agent to hand off to.")
 
 
-def supervisor_node(state: AgentState) -> dict[str, Any]:
+def _domain_from_config(config: RunnableConfig | None) -> str | None:
+    if not config:
+        return None
+    configurable = config.get("configurable") or {}
+    val = configurable.get("domain")
+    return str(val) if val else None
+
+
+def supervisor_node(
+    state: AgentState, config: Optional[RunnableConfig] = None  # noqa: UP045
+) -> dict[str, Any]:
+    # Annotation must be ``Optional[RunnableConfig]`` — see data_node.
     """Classify intent and emit ``{next, hop_count}`` for the conditional edge.
 
     Deterministic routing rules (checked before the LLM classifier):
@@ -73,11 +86,12 @@ def supervisor_node(state: AgentState) -> dict[str, Any]:
         return {"next": "writing", "hop_count": hop_count}
 
     llm = get_llm()
+    domain = _domain_from_config(config)
     try:
         structured = llm.with_structured_output(RouteDecision)
         msgs: list[BaseMessage] = [
-            SystemMessage(content=get_prompts().supervisor),
-            *state.get("messages", []),
+            SystemMessage(content=get_prompts(domain).supervisor),
+            *sanitize_for_bedrock(state.get("messages", [])),
         ]
         msgs = _ensure_human_tail(msgs)
         decision: RouteDecision = structured.invoke(msgs)  # type: ignore[assignment]

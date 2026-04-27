@@ -299,6 +299,62 @@ def test_TC_03_060_get_client_redacts_uri_on_failure(
     assert "[URI redacted]" in msg
 
 
+def test_TC_E_111a_build_store_accepts_db_name(clear_config_cache) -> None:
+    """REQ-E-111: build_store(db_name='<name>') binds the store to that DB."""
+    with patch("agentic_ai.persistence.mongo.MongoClient") as mc, patch(
+        "agentic_ai.persistence.store.MongoDBStore"
+    ) as store_cls:
+        fake_db = MagicMock(name="FakeDB")
+        fake_client = MagicMock()
+        fake_client.__getitem__.return_value = fake_db
+        mc.return_value = fake_client
+        store_cls.return_value = MagicMock()
+
+        from agentic_ai.persistence import mongo as mongo_mod
+        from agentic_ai.persistence.store import build_store
+
+        mongo_mod.reset_for_tests()
+        build_store(db_name="agentic_ai_finance")
+
+        # get_db was invoked on the client with our explicit name
+        fake_client.__getitem__.assert_any_call("agentic_ai_finance")
+
+
+def test_TC_INV_103_build_store_defaults_to_settings_db(clear_config_cache) -> None:
+    """INV-103: build_store() with no arg targets Settings.mongodb_db."""
+    with patch("agentic_ai.persistence.mongo.MongoClient") as mc, patch(
+        "agentic_ai.persistence.store.MongoDBStore"
+    ) as store_cls:
+        fake_db = MagicMock()
+        fake_client = MagicMock()
+        fake_client.__getitem__.return_value = fake_db
+        mc.return_value = fake_client
+        store_cls.return_value = MagicMock()
+
+        from agentic_ai.persistence import mongo as mongo_mod
+        from agentic_ai.persistence.store import build_store
+
+        mongo_mod.reset_for_tests()
+        build_store()
+        fake_client.__getitem__.assert_any_call("agentic_ai_test")
+
+
+def test_TC_E_111b_build_checkpointer_accepts_db_name(clear_config_cache) -> None:
+    """REQ-E-111: build_checkpointer(db_name=...) threads through to MongoDBSaver."""
+    with patch("agentic_ai.persistence.mongo.MongoClient") as mc, patch(
+        "agentic_ai.persistence.checkpointer.MongoDBSaver"
+    ) as mdb:
+        mc.return_value = MagicMock()
+
+        from agentic_ai.persistence import mongo as mongo_mod
+        from agentic_ai.persistence.checkpointer import build_checkpointer
+
+        mongo_mod.reset_for_tests()
+        build_checkpointer(db_name="agentic_ai_retail")
+        _, kwargs = mdb.call_args
+        assert kwargs["db_name"] == "agentic_ai_retail"
+
+
 def test_TC_03_061_semantic_cache_installed_flag(clear_config_cache) -> None:
     """is_installed() flips to True after install_semantic_cache() runs."""
     with patch("agentic_ai.persistence.semantic_cache.MongoDBAtlasSemanticCache"), patch(
@@ -311,3 +367,75 @@ def test_TC_03_061_semantic_cache_installed_flag(clear_config_cache) -> None:
         assert semantic_cache.is_installed() is False
         semantic_cache.install_semantic_cache()
         assert semantic_cache.is_installed() is True
+
+
+def test_TC_E_120a_scoped_semantic_cache_sets_and_restores(clear_config_cache) -> None:
+    """REQ-E-120: inside scoped_semantic_cache('<db>'), the global cache is
+    bound to that db; after the block, the prior cache is restored."""
+    from langchain_core.globals import get_llm_cache, set_llm_cache
+
+    with patch("agentic_ai.persistence.semantic_cache.MongoDBAtlasSemanticCache") as cache_cls:
+        prior_marker = MagicMock(name="prior")
+        scoped_marker = MagicMock(name="scoped")
+        cache_cls.return_value = scoped_marker
+
+        set_llm_cache(prior_marker)
+        assert get_llm_cache() is prior_marker
+
+        from agentic_ai.persistence.semantic_cache import scoped_semantic_cache
+
+        with scoped_semantic_cache("agentic_ai_finance") as installed:
+            assert installed is scoped_marker
+            assert get_llm_cache() is scoped_marker
+            # Cache was built targeting the requested DB.
+            _, kwargs = cache_cls.call_args
+            assert kwargs["database_name"] == "agentic_ai_finance"
+
+        assert get_llm_cache() is prior_marker
+        set_llm_cache(None)
+
+
+def test_TC_E_120b_ascoped_semantic_cache_is_async(clear_config_cache) -> None:
+    """REQ-E-120: async variant behaves like the sync one but awaits the lock.
+
+    Exercised via asyncio.run so the asyncio.Lock has a live loop to bind to.
+    """
+    import asyncio
+    from typing import Any
+
+    from langchain_core.globals import get_llm_cache, set_llm_cache
+
+    with patch("agentic_ai.persistence.semantic_cache.MongoDBAtlasSemanticCache") as cache_cls:
+        prior = MagicMock(name="prior")
+        scoped = MagicMock(name="scoped")
+        cache_cls.return_value = scoped
+
+        set_llm_cache(prior)
+
+        from agentic_ai.persistence import semantic_cache as sc
+
+        # Fresh async lock per test — the module holds a lazily-created one.
+        sc._async_lock = None
+
+        async def _exercise() -> Any:
+            async with sc.ascoped_semantic_cache("agentic_ai_retail"):
+                assert get_llm_cache() is scoped
+                return get_llm_cache()
+
+        out = asyncio.run(_exercise())
+        assert out is scoped
+        assert get_llm_cache() is prior
+        set_llm_cache(None)
+
+
+def test_TC_INV_121_install_semantic_cache_uses_settings_db(clear_config_cache) -> None:
+    """INV-121: install_semantic_cache() (standalone) still binds to
+    Settings.mongodb_db — CLI / worker behavior unchanged."""
+    with patch("agentic_ai.persistence.semantic_cache.MongoDBAtlasSemanticCache") as cache_cls, \
+         patch("agentic_ai.persistence.semantic_cache.set_llm_cache"):
+        cache_cls.return_value = MagicMock()
+        from agentic_ai.persistence.semantic_cache import install_semantic_cache
+
+        install_semantic_cache()
+        _, kwargs = cache_cls.call_args
+        assert kwargs["database_name"] == "agentic_ai_test"

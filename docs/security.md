@@ -123,10 +123,10 @@ Supporting pieces:
 
 ## PII and seed data
 
-Seed fixtures under `domain/seeds/` are synthetic. Real-data ingestion should
-pass through PII detection (e.g. AWS Comprehend, Presidio) before landing in
-collections the data agent can read. Segregate sensitive collections off the
-allow list so prompt injection cannot reach them.
+Seed fixtures under `domains/<DOMAIN>/seeds/` are synthetic. Real-data
+ingestion should pass through PII detection (e.g. AWS Comprehend, Presidio)
+before landing in collections the data agent can read. Segregate sensitive
+collections off the allow list so prompt injection cannot reach them.
 
 ## Quality gates related to security
 

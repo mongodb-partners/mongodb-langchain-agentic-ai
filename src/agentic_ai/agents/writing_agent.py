@@ -13,17 +13,17 @@ Both memory operations are best-effort — a cluster error must never fail the u
 """
 from __future__ import annotations
 
-import contextlib
 import logging
 import uuid
-from typing import Any
+from typing import Any, Optional
 
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage, ToolMessage
+from langchain_core.runnables import RunnableConfig
 from langgraph.store.base import BaseStore
 
-from ..domain_pack import get_prompts
+from ..domain_pack import db_for, get_prompts
 from ..models import get_llm
-from ..persistence.store import build_namespace
+from ..persistence.store import build_namespace, build_store
 from .state import AgentState
 
 log = logging.getLogger(__name__)
@@ -93,12 +93,47 @@ def _recall_memories(
     return lines
 
 
-def writing_node(state: AgentState, *, store: BaseStore | None = None) -> dict[str, Any]:
+def _domain_from_config(config: RunnableConfig | None) -> str | None:
+    """Extract ``domain`` from the LangGraph-injected ``RunnableConfig``.
+
+    Returns ``None`` when the server didn't pass one (CLI / worker path),
+    causing downstream helpers to fall back to the env-driven default.
+    """
+    if config is None:
+        return None
+    configurable = config.get("configurable") or {}
+    val = configurable.get("domain")
+    return str(val) if val else None
+
+
+def writing_node(
+    state: AgentState,
+    config: Optional[RunnableConfig] = None,  # noqa: UP045
+    *,
+    store: BaseStore | None = None,
+) -> dict[str, Any]:
+    # Annotation on ``config`` must be ``Optional[RunnableConfig]`` so
+    # LangGraph injects the active config — see data_node docstring.
+    domain = _domain_from_config(config)
+    db_name = db_for(domain) if domain is not None else None
+
+    # LangGraph injects ``store`` on the synchronous ``graph.invoke()`` path, but
+    # does not reliably inject it into the async ``astream_events`` path used by
+    # the FastAPI /chat SSE handler. Falling back to ``build_store()`` here keeps
+    # long-term memory writes working on both paths. ``build_store(db_name)`` is
+    # cheap and backed by the process-wide MongoClient singleton.
+    if store is None:
+        try:
+            store = build_store(db_name=db_name)
+        except Exception:
+            log.warning("long-term memory store unavailable", exc_info=True)
+            store = None
+
     llm = get_llm()
     user_id = state.get("user_id")
     question = _last_human_text(state)
 
-    msgs: list[Any] = [SystemMessage(content=get_prompts().writing)]
+    msgs: list[Any] = [SystemMessage(content=get_prompts(domain).writing)]
     recalled = _recall_memories(store, user_id, question)
     if recalled:
         msgs.append(
@@ -129,11 +164,15 @@ def writing_node(state: AgentState, *, store: BaseStore | None = None) -> dict[s
     ai = result if isinstance(result, AIMessage) else AIMessage(content=str(result.content))
 
     if store is not None and user_id:
-        with contextlib.suppress(Exception):
+        try:
             store.put(
                 build_namespace(user_id),
                 str(uuid.uuid4()),
                 {"question": question, "answer": str(ai.content)},
             )
+        except Exception:
+            # Memory write is best-effort; a cluster hiccup must never fail the
+            # user turn. But log at WARNING so silent drops are visible in ops.
+            log.warning("long-term memory write failed", exc_info=True)
 
     return {"messages": [ai]}

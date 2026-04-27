@@ -91,31 +91,36 @@ def enforce_safety(
     return pipeline_text
 
 
-@lru_cache(maxsize=1)
-def _database() -> MongoDBDatabase:
+@lru_cache(maxsize=16)
+def _database(db_name: str | None = None) -> MongoDBDatabase:
     s = get_settings()
     # Prefer the dedicated least-privilege URI if configured; fall back to the
     # runtime credential for zero-config demos.
     uri_secret = s.data_agent_mongodb_uri or s.mongodb_uri
     return MongoDBDatabase.from_connection_string(
         connection_string=uri_secret.get_secret_value(),
-        database=s.mongodb_db,
+        database=db_name if db_name is not None else s.mongodb_db,
     )
 
 
-@lru_cache(maxsize=1)
-def _toolkit() -> MongoDBDatabaseToolkit:
-    return MongoDBDatabaseToolkit(db=_database(), llm=get_llm())
+@lru_cache(maxsize=16)
+def _toolkit(db_name: str | None = None) -> MongoDBDatabaseToolkit:
+    return MongoDBDatabaseToolkit(db=_database(db_name), llm=get_llm())
 
 
-def get_data_tools() -> list[BaseTool]:
+def get_data_tools(
+    domain: str | None = None, db_name: str | None = None
+) -> list[BaseTool]:
     """Return the MongoDBDatabaseToolkit tools wrapped with the safety layer.
 
     The allow-list is sourced from the active domain pack — each pack declares
     the set of operational collections its data agent is permitted to query.
+    ``domain`` and ``db_name`` default to ``None`` (env-driven) for the
+    CLI / worker path; the multi-domain web server passes both per request so
+    tool sets for different packs don't leak into each other.
     """
-    allow_list = set(get_active_pack().allow_list)
-    tools = list(_toolkit().get_tools())
+    allow_list = set(get_active_pack(domain).allow_list)
+    tools = list(_toolkit(db_name).get_tools())
     return [_SafeToolWrapper(inner=t, allow_list=allow_list) for t in tools]
 
 
@@ -169,7 +174,20 @@ class _SafeToolWrapper(BaseTool):
                 kwargs["pipeline"] = pipeline_text
             elif args:
                 args = (pipeline_text, *args[1:])
-        return self.inner._run(*args, **kwargs)
+        # Swallow tool-side errors so the react-agent can recover. The
+        # MongoDBDatabaseToolkit's info tool in particular raises ValueError
+        # when the LLM guesses a nonexistent collection name; letting that
+        # propagate crashes the whole turn instead of letting the model retry
+        # with an allow-listed collection. Returning the error as a
+        # tool_result string closes the loop: the LLM reads the error and
+        # corrects itself.
+        try:
+            return self.inner._run(*args, **kwargs)
+        except Exception as exc:
+            allow_list_hint = (
+                f" Collections you may query for this domain: {sorted(self.allow_list)}"
+            )
+            return f"TOOL ERROR: {type(exc).__name__}: {exc}.{allow_list_hint}"
 
     async def _arun(self, *args: Any, **kwargs: Any) -> Any:
         return self._run(*args, **kwargs)

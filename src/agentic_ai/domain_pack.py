@@ -5,13 +5,17 @@ Packs live under ``<domains_root>/<DOMAIN>/`` and contain:
 - ``prompts.py`` — five module-level string constants.
 - ``seeds/{knowledge_base.json, knowledge_graph.json, operational/*.json}``.
 
-The active pack is selected by the ``DOMAIN`` env var via :class:`Settings`. Packs are
-read once per process and cached. Clear the cache (e.g. ``get_active_pack.cache_clear()``)
-in tests that mutate ``DOMAIN`` at runtime.
+The active pack is normally selected by the ``DOMAIN`` env var via :class:`Settings`,
+but :func:`get_active_pack` also accepts an explicit ``domain=`` argument so the
+web server can resolve a pack per HTTP request without mutating process env.
+Packs are cached per distinct name. Clear the cache
+(``get_active_pack.cache_clear()``) in tests that mutate ``DOMAIN`` at runtime
+or rewrite a pack on disk.
 """
 from __future__ import annotations
 
 import importlib.util
+import logging
 import sys
 from dataclasses import dataclass
 from functools import lru_cache
@@ -21,6 +25,8 @@ from typing import Any
 import yaml  # type: ignore[import-untyped]
 
 from .config import get_settings
+
+log = logging.getLogger(__name__)
 
 
 class DomainPackError(RuntimeError):
@@ -97,13 +103,25 @@ def _load_prompts(path: Path, pack_name: str) -> PromptBundle:
     )
 
 
-@lru_cache(maxsize=1)
-def get_active_pack() -> DomainPack:
+_VALID_NAME_RE = __import__("re").compile(r"^[A-Za-z0-9_-]+$")
+
+
+def _validate_name(name: str) -> None:
+    if not name or not _VALID_NAME_RE.match(name):
+        raise DomainPackError(
+            f"invalid domain name {name!r}; must match [A-Za-z0-9_-]+ (no path separators)"
+        )
+
+
+@lru_cache(maxsize=16)
+def _load_pack(name: str) -> DomainPack:
+    """Inner cache keyed on the resolved (non-None) pack name."""
     s = get_settings()
-    pack_dir = (s.domains_root / s.domain).resolve()
+    _validate_name(name)
+    pack_dir = (s.domains_root / name).resolve()
     if not pack_dir.is_dir():
         raise DomainPackError(
-            f"domain pack '{s.domain}' not found under {s.domains_root} "
+            f"domain pack '{name}' not found under {s.domains_root} "
             f"(resolved to {pack_dir})"
         )
     pack_yaml = pack_dir / "pack.yaml"
@@ -114,7 +132,7 @@ def get_active_pack() -> DomainPack:
         raise DomainPackError(f"{prompts_py} is missing (required for domain pack)")
 
     meta = _load_yaml(pack_yaml)
-    prompts = _load_prompts(prompts_py, pack_name=s.domain)
+    prompts = _load_prompts(prompts_py, pack_name=name)
     return DomainPack(
         name=str(meta["name"]),
         description=str(meta["description"]),
@@ -124,6 +142,73 @@ def get_active_pack() -> DomainPack:
     )
 
 
-def get_prompts() -> PromptBundle:
-    """Shortcut for the active pack's :class:`PromptBundle`."""
-    return get_active_pack().prompts
+def get_active_pack(domain: str | None = None) -> DomainPack:
+    """Load and cache a domain pack by name.
+
+    ``domain=None`` resolves to ``Settings.domain`` (env-driven default) — the
+    backward-compatible path used by the CLI and worker. An explicit ``domain``
+    argument bypasses the env and is cached independently so a multi-domain
+    server can hold several packs simultaneously. The cache key is the
+    resolved name, so no-arg and explicit-arg calls with the same result
+    target share the same cached object.
+    """
+    name = domain if domain is not None else get_settings().domain
+    return _load_pack(name)
+
+
+# Re-expose cache_clear so existing test fixtures keep working after the
+# internal move from a decorator on the public function to a private helper.
+get_active_pack.cache_clear = _load_pack.cache_clear  # type: ignore[attr-defined]
+
+
+def get_prompts(domain: str | None = None) -> PromptBundle:
+    """Shortcut for the active (or named) pack's :class:`PromptBundle`."""
+    return get_active_pack(domain).prompts
+
+
+def list_available() -> list[dict[str, str]]:
+    """Return metadata for every loadable pack under ``DOMAINS_ROOT``.
+
+    Each entry is ``{"name": <dir>, "description": <pack.yaml description>}``.
+    Pack directories that cannot be loaded (malformed YAML, missing prompts.py,
+    missing required keys) are silently skipped with a warning logged — the
+    caller (e.g. ``GET /domains``) must never crash because one pack on disk is
+    broken.
+    """
+    s = get_settings()
+    root = s.domains_root
+    if not root.is_dir():
+        return []
+    out: list[dict[str, str]] = []
+    for entry in sorted(root.iterdir()):
+        if not entry.is_dir():
+            continue
+        name = entry.name
+        if name.startswith(".") or name.startswith("_"):
+            continue
+        try:
+            _validate_name(name)
+            pack = _load_pack(name)
+        except DomainPackError as exc:
+            log.warning("skipping malformed pack %r: %s", name, exc)
+            continue
+        out.append({"name": name, "description": pack.description})
+    return out
+
+
+def db_for(domain: str | None = None) -> str:
+    """Compute the MongoDB database name for ``domain``.
+
+    When ``domain`` is ``None`` (CLI / worker path), returns ``Settings.mongodb_db``
+    verbatim — preserves the single-domain install's existing DB name. When an
+    explicit ``domain`` is passed (web server path), appends the pack name as a
+    suffix: ``<prefix>_<domain>``. The prefix is ``Settings.mongodb_db`` with any
+    trailing underscore stripped so ``MONGODB_DB=agentic_ai`` yields
+    ``agentic_ai_finance`` and ``MONGODB_DB=agentic_ai_`` yields the same.
+    """
+    s = get_settings()
+    if domain is None:
+        return s.mongodb_db
+    _validate_name(domain)
+    prefix = (s.mongodb_db or "agentic_ai").rstrip("_")
+    return f"{prefix}_{domain}"

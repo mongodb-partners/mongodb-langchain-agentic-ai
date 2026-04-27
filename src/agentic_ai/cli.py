@@ -77,15 +77,29 @@ def _run_chat(args: argparse.Namespace) -> int:
 
 
 def _run_seed(_: argparse.Namespace) -> int:
+    # DDL before DML: ensure_indexes() creates the Atlas Vector Search and
+    # $search indexes on knowledge_base (and the semantic cache / long-term
+    # memory indexes) before the seeder writes embedded documents. Without
+    # this, a freshly-seeded per-domain database would contain vectors with
+    # no index to retrieve them. The call is idempotent — safe to re-run.
     from .ingestion.seed import seed_all
+    from .persistence.indexes import ensure_indexes
 
+    ensure_indexes()
     print(seed_all())
     return 0
 
 
-def _run_serve(args: argparse.Namespace) -> int:  # pragma: no cover - exercised end-to-end only
+def _run_serve(args: argparse.Namespace) -> int:
     import uvicorn
 
+    from .persistence.indexes import ensure_indexes
+
+    # Cold-start safety: the first /chat request will query the knowledge base
+    # vector index, the semantic cache index, and the long-term memory index.
+    # If the operator has never run `seed` against this database, those indexes
+    # do not exist yet. ensure_indexes() is idempotent, so re-boots are cheap.
+    ensure_indexes()
     uvicorn.run(
         "agentic_ai.server.app:get_asgi_app",
         host=args.host,

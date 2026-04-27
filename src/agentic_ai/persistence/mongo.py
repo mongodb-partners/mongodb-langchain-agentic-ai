@@ -30,10 +30,15 @@ def get_client() -> MongoClient[dict[str, Any]]:
     return _singleton_client
 
 
-def get_db() -> Any:
-    """Return the :class:`pymongo.database.Database` for the configured DB name."""
-    s = get_settings()
-    return get_client()[s.mongodb_db]
+def get_db(db_name: str | None = None) -> Any:
+    """Return the :class:`pymongo.database.Database` for ``db_name``.
+
+    ``db_name=None`` uses ``Settings.mongodb_db`` — preserves the CLI / worker's
+    single-database behavior. The multi-domain server passes a per-request
+    db_name (e.g. ``agentic_ai_finance``) derived from the pack name.
+    """
+    name = db_name if db_name is not None else get_settings().mongodb_db
+    return get_client()[name]
 
 
 def reset_for_tests() -> None:

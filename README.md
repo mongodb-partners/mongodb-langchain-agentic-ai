@@ -29,7 +29,7 @@ rebuild, no changes to persistence, tools, agents, graph, or interfaces.
 | Real-time ingest    | Atlas Stream Processing + Kafka                                               | `streaming/` + `agentic_ai.ingestion.stream_worker`                             |
 | LLM + Embeddings    | `init_chat_model` (Bedrock default) + `VoyageAIEmbeddings` + `VoyageAIRerank` | `agentic_ai.models`                                                             |
 | Agents              | Supervisor + Reasoning / Data / Search / Writing                              | `agentic_ai.agents.*`                                                           |
-| Interfaces          | CLI + FastAPI (SSE) + `langgraph dev` (Studio)                                | `agentic_ai.cli`, `agentic_ai.server`, `langgraph.json`                         |
+| Interfaces          | CLI + FastAPI (SSE) + React/Vite web UI + `langgraph dev` (Studio)            | `agentic_ai.cli`, `agentic_ai.server`, `frontend/`, `langgraph.json`            |
 | Evals               | LangSmith dataset runner                                                      | `agentic_ai.evals`                                                              |
 
 ---
@@ -70,6 +70,13 @@ DOMAIN=healthcare uv run agentic-ai seed
 DOMAIN=healthcare uv run agentic-ai chat --user alice           # CLI REPL
 DOMAIN=healthcare uv run agentic-ai serve --port 8000            # FastAPI (SSE /chat)
 uv run langgraph dev                                             # LangGraph Studio
+
+# 6b. Web UI (all five domains served by ONE backend; pick a pack from the sidebar)
+#     - Backend routes each request to agentic_ai_<domain> via X-Domain header
+#     - Frontend is a React/Vite SPA (LeafyGreen-styled) under ./frontend/
+#     - Deep-linkable: http://localhost:3000/?domain=healthcare
+docker compose up -d                                             # backend + frontend (nginx)
+open http://localhost:3000                                       # or any browser
 
 # 7. Integration suite (requires a running Atlas cluster)
 ATLAS_URI="mongodb+srv://..." uv run pytest -m integration --domain=healthcare

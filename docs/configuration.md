@@ -27,8 +27,11 @@ Fields read from environment variables, `.env`, or defaults in that order.
 | `SEMANTIC_CACHE_THRESHOLD` | no | `0.9` | Cosine similarity threshold for cache hits |
 | `MAX_HOPS` | no | `8` | Supervisor terminates after this many classifications |
 | `ALLOW_INSECURE` | no | `false` | Bypass the TLS check for local development only |
-| `DOMAIN` | no | `reference` | Active domain pack under `domains/<DOMAIN>/`. Rejected if it contains `/`, `\`, or `..`. |
+| `DOMAIN` | no | `reference` | Default domain pack under `domains/<DOMAIN>/` for the CLI/worker and as the fallback when `POST /chat` arrives without an `X-Domain` header. Rejected if it contains `/`, `\`, or `..`. |
 | `DOMAINS_ROOT` | no | `<repo>/domains` | Directory that holds domain packs. The container image sets this to `/app/domains`. |
+| `FRONTEND_ORIGIN` | no | `http://localhost:3000` | Origin allowed by the backend's CORS policy when `ALLOW_INSECURE=false`. Compose sets this to the ingress URL. |
+| `FRONTEND_PORT` | no | `3000` | Host port the nginx-served SPA container binds to. Read by compose only. |
+| `AGENTIC_AI_PORT` | no | `8011` | Host port the backend container binds to. Read by compose only. |
 
 Unit tests set a stable subset of these via an autouse `monkeypatch` fixture
 (`tests/unit/conftest.py:12`).
@@ -130,6 +133,41 @@ Used by `scripts/demo.sh`, the per-domain integration tests, and the
 functional tier to map `DOMAIN` to an isolated database. Not read by
 runtime code. Defaults to `agentic_ai`, producing `agentic_ai_healthcare`,
 `agentic_ai_finance`, etc.
+
+### Multi-domain runtime DB routing
+
+`src/agentic_ai/domain_pack.py:db_for(domain)` is the single source of
+truth:
+
+- `db_for(None)` → `Settings.mongodb_db` verbatim (CLI / worker path).
+- `db_for("finance")` → `{Settings.mongodb_db}_finance` with any trailing
+  underscore stripped. So `MONGODB_DB=agentic_ai` yields
+  `agentic_ai_finance` when the web server receives `X-Domain: finance`.
+
+Every per-domain caller (`build_store`, `build_checkpointer`, `get_db`,
+`get_data_tools`, the KB / KG tool factories) accepts an optional
+`db_name` argument that defaults to `Settings.mongodb_db` so existing
+single-domain callers keep working.
+
+## Semantic cache on the server
+
+The LangChain `MongoDBAtlasSemanticCache` is installed as a
+**process-global** LLM cache via `set_llm_cache()`. That global cannot be
+scoped per request without serializing concurrent requests at an
+`asyncio.Lock`. Measured cost for a 5-domain parallel workload: **~4.3x**
+wall-time regression.
+
+Policy:
+
+- **CLI / worker path** — `install_semantic_cache()` runs once at startup
+  and the cache is bound to `Settings.mongodb_db`. Active.
+- **Web server path** (`POST /chat`) — the cache is **not** installed
+  server-side. The tradeoff is documented in `src/agentic_ai/server/app.py`
+  above the `astream_events` loop.
+
+If you want the cache on the server path, the cleanest fix is to thread
+per-call `cache=` via `llm.with_config({"cache": ...})` rather than a
+global swap. That's a deliberate refactor, not a config flag.
 
 ## TLS enforcement
 

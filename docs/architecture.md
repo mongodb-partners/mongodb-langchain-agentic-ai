@@ -147,13 +147,23 @@ Both sides are best-effort - any exception is swallowed and logged. See
 ### Semantic cache
 
 `install_semantic_cache()` (`src/agentic_ai/persistence/semantic_cache.py`) is
-called exactly once per process from `build_graph()`. It registers a process-global
-`MongoDBAtlasSemanticCache` via LangChain's `set_llm_cache`. Any LLM call whose
-prompt embedding scores above `SEMANTIC_CACHE_THRESHOLD` (default 0.9) against a
-cached entry short-circuits to the cached response.
+called exactly once per process from `build_graph()` when no `domain=` is
+passed — i.e. on the CLI / worker path. It registers a process-global
+`MongoDBAtlasSemanticCache` via LangChain's `set_llm_cache`. Any LLM call
+whose prompt embedding scores above `SEMANTIC_CACHE_THRESHOLD` (default 0.9)
+against a cached entry short-circuits to the cached response.
 
-The cache's vector index declares `llm_string` as a filter field, so cache hits
-are scoped to the exact `(provider, model, params)` tuple.
+The cache's vector index declares `llm_string` as a filter field, so cache
+hits are scoped to the exact `(provider, model, params)` tuple.
+
+The FastAPI server path deliberately does **not** install this cache. Reason:
+`set_llm_cache()` is a process-global, and scoping it per-domain per request
+forces an `asyncio.Lock` that serializes concurrent cross-domain traffic
+(measured ~4.3x wall-time regression on a 5-domain parallel workload). The
+async context-managed installers (`scoped_semantic_cache` /
+`ascoped_semantic_cache`) remain in the module for callers that accept that
+tradeoff, but they're not wired into `POST /chat`. See
+[configuration.md](configuration.md#semantic-cache-on-the-server).
 
 ## Retrieval pipeline
 
@@ -242,18 +252,55 @@ domains/<pack>/
     └── operational/<collection>.json ...
 ```
 
-The active pack is selected by the `DOMAIN` environment variable
-(default `reference`). `src/agentic_ai/domain_pack.py:get_active_pack()`
-resolves the directory, loads `pack.yaml` (PyYAML), imports `prompts.py` via
+Two ways to pick a pack:
+
+1. **CLI / worker path (single-domain per process)** - `DOMAIN` env var
+   selects the pack; `get_active_pack()` caches the result.
+2. **Web server path (multi-domain per process)** - the FastAPI handler reads
+   an `X-Domain: <pack>` header per request, falls back to env `DOMAIN` when
+   absent, and threads the resolved name through the `RunnableConfig` so
+   every node (supervisor, reasoning, data, search, writing) reads it out of
+   `config["configurable"]["domain"]`.
+
+`src/agentic_ai/domain_pack.py:get_active_pack(domain=None)` resolves the
+directory, loads `pack.yaml` (PyYAML), imports `prompts.py` via
 `importlib.util`, and returns a frozen `DomainPack` dataclass.
-`DomainPackError` is raised at startup if any required file or key is
-missing. The result is cached with `functools.lru_cache` for the process
-lifetime; tests clear it explicitly when mutating `DOMAIN` at runtime.
+`DomainPackError` is raised if any required file or key is missing. The
+result is cached with `functools.lru_cache` keyed on the resolved pack name
+so the web server can hold all five packs simultaneously.
 
 All five prompts and the data-agent allow list are sourced from the active
 pack at node-invocation time, so the same image serves any domain simply by
-setting `DOMAIN`. The compose file bind-mounts `./domains:/app/domains:ro`
-so operators can edit packs without rebuilding.
+setting `DOMAIN` (CLI) or passing `X-Domain` (web). The compose file
+bind-mounts `./domains:/app/domains:ro` so operators can edit packs without
+rebuilding.
+
+### Multi-domain DB routing
+
+`db_for(domain)` is the single source of truth for which MongoDB database
+a request reads and writes:
+
+- `db_for(None)` → `Settings.mongodb_db` verbatim (CLI / worker).
+- `db_for("finance")` → `{Settings.mongodb_db}_finance` (web server, keyed
+  by the request's domain).
+
+Every per-domain caller (`build_store`, `build_checkpointer`,
+`build_chat_history`, `build_vector_store`, `build_graph_store`,
+`get_data_tools`, the KB / KG tool factories, and `build_graph` itself)
+accepts an optional `db_name` argument keyed on this helper. Thread IDs on
+the web path are also domain-scoped as `{user_id}:{domain}:{sub}` so
+checkpoint history and chat-history rows never bleed across packs even when
+one user chats under multiple domains.
+
+### Node-config injection quirk
+
+Agent node signatures must type `config` as `Optional[RunnableConfig]` (not
+`RunnableConfig | None`). LangGraph's node-introspection layer
+(`langgraph/_internal/_runnable.py:KWARGS_CONFIG_KEYS`) allowlists a fixed
+set of annotation representations when deciding whether to inject the
+active `RunnableConfig` at call time; PEP 604 union syntax is not currently
+on that list, so `config` silently arrives as `None` and every per-request
+route collapses to the env default. Each node file calls this out inline.
 
 Core modules (`persistence/`, `tools/`, `agents/`, `graph.py`, `server/`,
 `cli.py`, `ingestion/`) never reference pack content directly. Quality gates

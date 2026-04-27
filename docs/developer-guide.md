@@ -68,8 +68,10 @@ when they trip):
 | `ruff check` clean | `test_TC_08_040_ruff_clean` shells out and asserts exit 0 |
 | `mypy --strict src` clean | `test_TC_08_060_mypy_strict_clean` shells out and asserts exit 0 |
 | Domain isolation | `test_TC_08_050_domain_isolated` greps core modules for forbidden terms |
-| No core → seeds imports | `test_TC_08_051_core_does_not_read_domain_seeds_directly` |
-| Domain structural invariants | `test_TC_08_052_domain_swap_only_touches_one_directory` |
+| No core → pack seeds imports | `test_TC_08_051_core_does_not_read_pack_seeds_directly` |
+| Every shipped pack is complete | `test_TC_E_041_pack_has_required_files` |
+| allow_list equals seeds filenames | `test_TC_E_042_pack_allow_list_matches_seeds` |
+| Reference pack preserves legacy prompts | `test_TC_REG_005_reference_pack_mirrors_legacy_prompts` |
 
 Lint config lives in `pyproject.toml`:
 
@@ -97,8 +99,8 @@ are untyped.
    `build_graph_uncheckpointed` for tests).
 4. Add a branch in `agents/supervisor.py:RouteDecision` routing and in the
    conditional-edge map.
-5. Update the prompt in `domain/prompts.py:SUPERVISOR_PROMPT` so the LLM knows
-   the new option exists.
+5. Update `SUPERVISOR_PROMPT` in every `domains/<pack>/prompts.py` so the LLM
+   knows the new option exists across all shipped packs.
 6. Add unit tests in `tests/unit/test_agents.py` and integration tests if the
    agent has real side effects.
 

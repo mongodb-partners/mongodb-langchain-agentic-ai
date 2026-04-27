@@ -1,0 +1,23 @@
+version: 2
+updates:
+  # Keep pinned GitHub Actions SHAs current.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      actions:
+        patterns:
+          - "*"
+
+  # Keep Python deps current. Dependabot reads pyproject.toml + uv.lock.
+  - package-ecosystem: "pip"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    # Batch minor/patch bumps into a single PR to reduce churn.
+    groups:
+      python-minor-patch:
+        update-types:
+          - "minor"
+          - "patch"

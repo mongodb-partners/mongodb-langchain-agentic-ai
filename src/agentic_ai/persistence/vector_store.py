@@ -8,10 +8,14 @@ from ..models import get_embeddings
 from .mongo import get_db
 
 
-def build_vector_store() -> MongoDBAtlasVectorSearch:
-    """Return a :class:`MongoDBAtlasVectorSearch` bound to the knowledge-base collection."""
+def build_vector_store(db_name: str | None = None) -> MongoDBAtlasVectorSearch:
+    """Return a :class:`MongoDBAtlasVectorSearch` bound to the knowledge-base collection.
+
+    ``db_name=None`` uses ``Settings.mongodb_db`` (CLI / worker). The multi-domain
+    web server path threads a per-request db_name down from ``search_node``.
+    """
     s = get_settings()
-    collection = get_db()[s.knowledge_base_collection]
+    collection = get_db(db_name)[s.knowledge_base_collection]
     return MongoDBAtlasVectorSearch(
         collection=collection,
         embedding=get_embeddings(),

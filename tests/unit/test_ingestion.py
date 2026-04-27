@@ -157,7 +157,7 @@ def test_TC_06_EC_007_stream_worker_reconnects_with_backoff(clear_config_cache) 
 
     with patch("agentic_ai.ingestion.stream_worker.run_once", side_effect=fake_run_once), patch(
         "agentic_ai.ingestion.stream_worker.time.sleep", side_effect=lambda s: sleeps.append(s)
-    ):
+    ), patch("agentic_ai.persistence.indexes.ensure_indexes"):
         from agentic_ai.ingestion.stream_worker import run_with_backoff
 
         run_with_backoff(max_attempts=3, base_delay=1.0, cap=60.0)
@@ -181,7 +181,7 @@ def test_TC_06_EC_007_backoff_respects_cap(clear_config_cache) -> None:
 
     with patch("agentic_ai.ingestion.stream_worker.run_once", side_effect=fake_run_once), patch(
         "agentic_ai.ingestion.stream_worker.time.sleep", side_effect=lambda s: sleeps.append(s)
-    ):
+    ), patch("agentic_ai.persistence.indexes.ensure_indexes"):
         from agentic_ai.ingestion.stream_worker import run_with_backoff
 
         run_with_backoff(max_attempts=6, base_delay=1.0, cap=5.0)
@@ -504,7 +504,7 @@ def test_TC_06_057_backoff_returns_on_max_attempts_clean(clear_config_cache) -> 
     """When ``run_once`` returns cleanly and ``max_attempts`` is reached, loop exits."""
     with patch("agentic_ai.ingestion.stream_worker.run_once", return_value=0), patch(
         "agentic_ai.ingestion.stream_worker.time.sleep"
-    ):
+    ), patch("agentic_ai.persistence.indexes.ensure_indexes"):
         from agentic_ai.ingestion.stream_worker import run_with_backoff
 
         # Must not hang; returns after max_attempts

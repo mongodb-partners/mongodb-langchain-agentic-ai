@@ -111,23 +111,48 @@ docker run --rm --env-file .env agentic_ai:local \
 
 ### `docker-compose` (top level)
 
-`docker-compose.yml` at the repo root wraps the image with a health check,
-passes `DOMAIN` / `MONGODB_DB` through from the host, and bind-mounts
-`./domains:/app/domains:ro` so pack changes take effect on container restart
-(no rebuild):
+`docker-compose.yml` at the repo root defines **two services**:
+
+| Service | Host port | Purpose |
+|---|---|---|
+| `agentic_ai` | `${AGENTIC_AI_PORT:-8011}` → 8000 | FastAPI + SSE backend |
+| `frontend` | `${FRONTEND_PORT:-3000}` → 3000 | nginx-served React/Vite SPA; proxies `/api/*` to the backend |
+
+`DOMAIN` / `MONGODB_DB` / `FRONTEND_ORIGIN` are passed through from the host
+and `./domains:/app/domains:ro` is bind-mounted so pack changes take effect on
+container restart (no rebuild). `FRONTEND_ORIGIN` defaults to
+`http://localhost:3000` and is what the backend's CORS allowlist trusts when
+`ALLOW_INSECURE=false`.
 
 ```bash
-# Reference pack, default DB name
+# Single-backend, multi-domain web UI (default: all five packs live via
+# the sidebar; backend falls back to DOMAIN when no X-Domain header arrives)
 docker compose up -d
+open http://localhost:3000
 
-# Healthcare pack, isolated DB
-DOMAIN=healthcare MONGODB_DB=agentic_ai_healthcare docker compose up -d
+# Override ports if your host has conflicts
+AGENTIC_AI_PORT=8015 FRONTEND_PORT=3005 docker compose up -d
+
+# Single-domain demo (backend-only; useful for curl-driven tests)
+DOMAIN=healthcare docker compose up -d agentic_ai
 docker compose exec -T agentic_ai agentic-ai seed
 ```
 
 The health check polls `http://127.0.0.1:8000/health` every 10 s. The
-container listens on host port `8011` by default (override with
-`AGENTIC_AI_PORT`). `scripts/demo.sh <domain>` wraps the whole sequence.
+frontend container waits for the backend's health gate via
+`depends_on: condition: service_healthy`. `scripts/demo.sh <domain>` wraps
+the whole sequence for a single domain.
+
+### Multi-domain deployment
+
+A single backend can serve every installed pack concurrently — the web UI
+picks the active pack via the `X-Domain` HTTP header and the backend routes
+each request to a per-domain DB (`{MONGODB_DB}_{domain}`). See
+[api-reference.md](api-reference.md#http-api) and
+[configuration.md](configuration.md#multi-domain-runtime-db-routing).
+`scripts/demo.sh <domain>` is still the quickest path for a single-pack demo
+(it pre-seeds and pins `MONGODB_DB` so the server bypasses the multi-domain
+resolver).
 
 ## Streaming stack
 

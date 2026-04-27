@@ -14,9 +14,13 @@
 #   6. Print the base URL.
 #
 # Environment overrides:
-#   COMPOSE    — override compose CLI (default: "docker compose")
-#   HEALTH_URL — override health probe target (default: http://localhost:8010/health)
-#   TIMEOUT    — override health-wait timeout in seconds (default: 120)
+#   COMPOSE            override compose CLI (default: "docker compose")
+#   HEALTH_URL         override health probe target
+#                      (default: http://localhost:${AGENTIC_AI_PORT:-8011}/health)
+#   AGENTIC_AI_PORT    host port mapped to container 8000 (default: 8011)
+#   TIMEOUT            override health-wait timeout in seconds (default: 120)
+#   MONGODB_DB_PREFIX  DB-name prefix (default: agentic_ai); final DB is
+#                      ${MONGODB_DB_PREFIX}_${domain}
 #
 set -euo pipefail
 
@@ -55,6 +59,17 @@ export MONGODB_DB="${db_prefix}_${domain}"
 echo "==> bringing up compose stack (DOMAIN=$DOMAIN, MONGODB_DB=$MONGODB_DB)"
 $COMPOSE up -d
 
+# If anything past this point fails, tear the stack down so re-runs start clean
+# instead of colliding with a half-booted container on the same host port.
+_demo_ok=0
+cleanup() {
+  if [[ "$_demo_ok" -ne 1 ]]; then
+    echo "==> demo failed; tearing down compose stack" >&2
+    $COMPOSE down >/dev/null 2>&1 || true
+  fi
+}
+trap cleanup EXIT
+
 echo "==> waiting for $HEALTH_URL (up to ${TIMEOUT}s)"
 deadline=$(( $(date +%s) + TIMEOUT ))
 while (( $(date +%s) < deadline )); do
@@ -72,6 +87,7 @@ fi
 echo "==> seeding domain '$DOMAIN' into database '$MONGODB_DB'"
 $COMPOSE exec -T agentic_ai agentic-ai seed
 
+_demo_ok=1
 echo "==> ready: $HEALTH_URL"
 echo "    domain:     $DOMAIN"
 echo "    database:   $MONGODB_DB"

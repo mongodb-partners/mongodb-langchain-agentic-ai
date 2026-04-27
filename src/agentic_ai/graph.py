@@ -9,6 +9,7 @@ Invariants:
 from __future__ import annotations
 
 import contextlib
+from functools import lru_cache
 from typing import TYPE_CHECKING, Any
 
 from langgraph.graph import END, StateGraph
@@ -19,6 +20,7 @@ from .agents.search_agent import search_node
 from .agents.state import AgentState
 from .agents.supervisor import route_from_supervisor, supervisor_node
 from .agents.writing_agent import writing_node
+from .domain_pack import db_for
 from .persistence.checkpointer import build_checkpointer
 from .persistence.semantic_cache import install_semantic_cache
 from .persistence.store import build_store
@@ -34,9 +36,25 @@ def _install_global_cache_once() -> None:
         install_semantic_cache()
 
 
-def build_graph() -> CompiledStateGraph[AgentState, Any, Any, Any]:
-    """Build and compile the supervisor graph."""
-    _install_global_cache_once()
+@lru_cache(maxsize=16)
+def build_graph(
+    domain: str | None = None,
+) -> CompiledStateGraph[AgentState, Any, Any, Any]:
+    """Build and compile the supervisor graph for ``domain``.
+
+    ``domain=None`` compiles the CLI / worker graph bound to
+    ``Settings.mongodb_db`` (single-domain). An explicit ``domain`` compiles a
+    graph bound to the per-domain DB (``<prefix>_<domain>``). The compiled
+    graph is cached per domain so concurrent requests for the same pack share
+    one graph instance.
+
+    The semantic cache install is skipped when ``domain`` is set — the web
+    server installs a per-request cache via ``ascoped_semantic_cache`` instead
+    so concurrent cross-domain requests don't pollute each other.
+    """
+    if domain is None:
+        _install_global_cache_once()
+    db_name = db_for(domain) if domain is not None else None
 
     builder: StateGraph[AgentState, Any, Any, Any] = StateGraph(AgentState)
     builder.add_node("supervisor", supervisor_node)
@@ -61,8 +79,8 @@ def build_graph() -> CompiledStateGraph[AgentState, Any, Any, Any]:
         builder.add_edge(specialist, "supervisor")
 
     return builder.compile(
-        checkpointer=build_checkpointer(),
-        store=build_store(),
+        checkpointer=build_checkpointer(db_name=db_name),
+        store=build_store(db_name=db_name),
     )
 
 

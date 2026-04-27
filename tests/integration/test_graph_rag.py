@@ -23,6 +23,22 @@ from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 pytestmark = pytest.mark.integration
 
 
+@pytest.fixture(autouse=True)
+def _isolate_reference_pack(monkeypatch: pytest.MonkeyPatch, atlas_uri: str) -> None:
+    """Pin DOMAIN=reference and an isolated MONGODB_DB so this reference-specific
+    integration test never contends with other per-domain runs on the cluster.
+    """
+    db_prefix = os.environ.get("MONGODB_DB_PREFIX", "agentic_ai")
+    monkeypatch.setenv("MONGODB_URI", atlas_uri)
+    monkeypatch.setenv("MONGODB_DB", f"{db_prefix}_reference")
+    monkeypatch.setenv("DOMAIN", "reference")
+
+    from agentic_ai import config, domain_pack
+
+    config.get_settings.cache_clear()
+    domain_pack.get_active_pack.cache_clear()
+
+
 SEEDED_ENTITIES = [
     "LangChain",
     "MongoDB Atlas",

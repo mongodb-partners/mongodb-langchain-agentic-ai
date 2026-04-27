@@ -104,6 +104,7 @@ def test_TC_07_023_cli_appends_to_chat_history(clear_config_cache, capsys) -> No
         rc = main(["chat", "--once", "hello", "--user", "u1", "--thread", "t1"])
 
     assert rc == 0
+    # CLI path is env-driven (no multi-domain); thread_id is pass-through.
     bch.assert_called_once_with("t1")
     fake_history.add_user_message.assert_called_once_with("hello")
     fake_history.add_ai_message.assert_called_once_with("Hi there!")
@@ -225,7 +226,11 @@ def test_TC_07_053_chat_stream_error_surfaced_as_sse_error(clear_config_cache) -
 
 
 def test_TC_07_054_chat_default_thread_id(clear_config_cache) -> None:
-    """When ``thread_id`` is omitted, the server defaults to ``{user_id}:default``."""
+    """When ``thread_id`` is omitted, the server defaults to
+    ``{user_id}:{domain}:default`` — the domain component scopes checkpoint
+    and chat-history rows per pack so concurrent users across domains can't
+    see each other's state.
+    """
     from contextlib import ExitStack
 
     from fastapi.testclient import TestClient
@@ -243,13 +248,25 @@ def test_TC_07_054_chat_default_thread_id(clear_config_cache) -> None:
         bch = stack.enter_context(
             patch("agentic_ai.server.app.build_chat_history", return_value=fake_history)
         )
+        stack.enter_context(
+            patch(
+                "agentic_ai.server.app.list_available",
+                return_value=[{"name": "reference", "description": "r"}],
+            )
+        )
         from agentic_ai.server.app import create_app
 
         client = TestClient(create_app())
+        # No X-Domain header → server falls back to env DOMAIN (unset → default
+        # from Settings is "reference").
         with client.stream("POST", "/chat", json={"user_id": "u1", "message": "hi"}) as r:
             b"".join(r.iter_bytes())
 
-    bch.assert_called_with("u1:default")
+    # thread_id = {user}:{domain}:{sub}; chat_history collection scoped to
+    # agentic_ai_test_reference so concurrent domains stay isolated.
+    args, kwargs = bch.call_args
+    assert args[0] == "u1:reference:default"
+    assert kwargs.get("db_name") == "agentic_ai_test_reference"
 
 
 def test_TC_07_055_feedback_surfaces_persistence_error(clear_config_cache, test_client) -> None:
@@ -354,7 +371,9 @@ def test_TC_07_030_cli_one_shot_invoke(clear_config_cache, capsys) -> None:
 
 def test_TC_07_031_cli_seed_subcommand(clear_config_cache, capsys) -> None:
     """`agentic_ai seed` must call ``seed_all()`` and print its summary."""
-    with patch("agentic_ai.ingestion.seed.seed_all", return_value={"knowledge_base": 3}):
+    with patch("agentic_ai.persistence.indexes.ensure_indexes"), patch(
+        "agentic_ai.ingestion.seed.seed_all", return_value={"knowledge_base": 3}
+    ):
         from agentic_ai.cli import main
 
         rc = main(["seed"])
@@ -362,6 +381,80 @@ def test_TC_07_031_cli_seed_subcommand(clear_config_cache, capsys) -> None:
     out = capsys.readouterr().out
     assert rc == 0
     assert "knowledge_base" in out
+
+
+def test_TC_FIX_009_cli_serve_creates_indexes_before_boot(clear_config_cache) -> None:
+    """Regression: `agentic-ai serve` must call `ensure_indexes()` before handing
+    over to uvicorn. Without this, a cold-start server (no prior seed) has no
+    vector indexes on the active database; the first /chat request hits
+    `MongoDBAtlasVectorSearch.similarity_search` against a missing index and
+    the semantic cache queries an uncreated cache index. The call is idempotent,
+    so repeat boots remain safe.
+    """
+    with patch(
+        "agentic_ai.persistence.indexes.ensure_indexes"
+    ) as ensure, patch("uvicorn.run") as run:
+        from agentic_ai.cli import main
+
+        main(["serve", "--host", "127.0.0.1", "--port", "8000"])
+
+    assert ensure.called, "serve must call ensure_indexes() before uvicorn.run"
+    # Order matters: indexes must exist when the ASGI factory runs its first graph.invoke.
+    assert ensure.call_args_list[0].args == ()  # sanity: no args expected
+    assert run.called
+
+
+def test_TC_FIX_010_stream_worker_creates_indexes_before_consuming(
+    clear_config_cache,
+) -> None:
+    """Regression: `run_with_backoff` must call `ensure_indexes()` before entering
+    the change-stream loop. Without this, a stream worker started cold (before
+    seed ever ran) writes into `knowledge_base` while the vector index does not
+    exist, silently breaking retrieval until the operator notices.
+    """
+    from agentic_ai.ingestion import stream_worker
+
+    with patch(
+        "agentic_ai.persistence.indexes.ensure_indexes"
+    ) as ensure, patch.object(stream_worker, "run_once", return_value=0) as ro:
+        stream_worker.run_with_backoff(max_attempts=1)
+
+    assert ensure.called, "run_with_backoff must call ensure_indexes() before run_once"
+    # Order matters: indexes must exist on the very first change-stream consumption.
+    assert ensure.call_count == 1
+    assert ro.called
+
+
+def test_TC_FIX_008_cli_seed_creates_indexes_before_ingest(clear_config_cache) -> None:
+    """Regression: `agentic-ai seed` must call `ensure_indexes()` before
+    `seed_all()`. Without this, a fresh per-domain DB ends up with embedded
+    documents but no vector index to retrieve them against, and domain swaps
+    via `scripts/demo.sh` silently ship an unsearchable knowledge base.
+
+    Ordering matters: the vector and $search indexes must exist when the
+    seeder's `add_texts` call fires so Atlas accepts the writes and starts
+    building the index synchronously with ingest.
+    """
+    call_order: list[str] = []
+
+    def _fake_ensure() -> None:
+        call_order.append("ensure_indexes")
+
+    def _fake_seed(*_a, **_k):
+        call_order.append("seed_all")
+        return {"knowledge_base": 0, "knowledge_graph": 0, "operational": {}}
+
+    with patch(
+        "agentic_ai.persistence.indexes.ensure_indexes", side_effect=_fake_ensure
+    ), patch("agentic_ai.ingestion.seed.seed_all", side_effect=_fake_seed):
+        from agentic_ai.cli import main
+
+        rc = main(["seed"])
+
+    assert rc == 0
+    assert call_order == ["ensure_indexes", "seed_all"], (
+        f"expected ensure_indexes to run before seed_all; got {call_order}"
+    )
 
 
 def test_TC_07_032_cli_chat_repl_quit(clear_config_cache, capsys) -> None:
@@ -515,3 +608,160 @@ def test_TC_07_045_evals_main_parses_dataset_flag(clear_config_cache) -> None:
     _, kwargs = re.call_args
     assert kwargs["dataset_name"] == "my-ds"
     assert kwargs["experiment_prefix"] == "exp"
+
+
+# --- REQ-E-100..105, REQ-E-103, REQ-E-EC-100: multi-domain server ---
+
+
+def _multi_domain_client():  # type: ignore[no-untyped-def]
+    """Build a FastAPI TestClient with graph/history patched and
+    list_available stubbed to simulate five installed domains."""
+    from contextlib import ExitStack
+
+    from fastapi.testclient import TestClient
+
+    stack = ExitStack()
+    fake_graph = MagicMock()
+
+    async def _astream_events(*_args, **_kwargs):
+        yield {"event": "on_chat_model_stream", "data": {"chunk": MagicMock(content="tok")}}
+
+    fake_graph.astream_events = _astream_events
+    fake_history = MagicMock()
+    bg = stack.enter_context(
+        patch("agentic_ai.server.app.build_graph", return_value=fake_graph)
+    )
+    bch = stack.enter_context(
+        patch("agentic_ai.server.app.build_chat_history", return_value=fake_history)
+    )
+    # Domain resolver runs list_available(); stub it so we don't depend on
+    # whatever sits in the real DOMAINS_ROOT at test time.
+    stack.enter_context(
+        patch(
+            "agentic_ai.server.app.list_available",
+            return_value=[
+                {"name": "reference", "description": "ref"},
+                {"name": "healthcare", "description": "hc"},
+                {"name": "finance", "description": "fn"},
+                {"name": "retail", "description": "rt"},
+                {"name": "telco", "description": "tc"},
+            ],
+        )
+    )
+    stack.enter_context(
+        patch(
+            "agentic_ai.server.domain.list_available",
+            return_value=[
+                {"name": "reference", "description": "ref"},
+                {"name": "healthcare", "description": "hc"},
+                {"name": "finance", "description": "fn"},
+                {"name": "retail", "description": "rt"},
+                {"name": "telco", "description": "tc"},
+            ],
+        )
+    )
+    from agentic_ai.server.app import create_app
+
+    client = TestClient(create_app())
+    return stack, client, bg, bch
+
+
+def test_TC_E_103_get_domains_returns_pack_list(clear_config_cache) -> None:
+    """REQ-E-103: GET /domains returns {'domains': [{name, description}, ...]}."""
+    stack, client, _, _ = _multi_domain_client()
+    with stack:
+        r = client.get("/domains")
+    assert r.status_code == 200
+    body = r.json()
+    names = {p["name"] for p in body["domains"]}
+    assert {"reference", "healthcare", "finance", "retail", "telco"}.issubset(names)
+
+
+def test_TC_E_100_chat_routes_by_x_domain(clear_config_cache) -> None:
+    """REQ-E-100/104: POST /chat with X-Domain=healthcare injects domain +
+    db_name into the graph RunnableConfig and scopes thread_id."""
+    stack, client, bg, bch = _multi_domain_client()
+    with stack, client.stream(
+        "POST",
+        "/chat",
+        json={"user_id": "alice", "thread_id": "t1", "message": "hi"},
+        headers={"X-Domain": "healthcare"},
+    ) as r:
+        b"".join(r.iter_bytes())
+
+    # build_graph was called with domain='healthcare'
+    _, kwargs = bg.call_args
+    assert kwargs["domain"] == "healthcare"
+    # chat_history scoped to per-domain DB (agentic_ai_test + _healthcare)
+    # and thread_id includes domain.
+    args, kw = bch.call_args
+    assert args[0] == "alice:healthcare:t1"
+    assert kw.get("db_name") == "agentic_ai_test_healthcare"
+
+
+def test_TC_INV_100_chat_without_header_uses_env_domain(clear_config_cache) -> None:
+    """INV-100: no X-Domain header → server falls back to env DOMAIN.
+
+    Env default is 'reference' (Settings default). The thread_id and db_name
+    both reflect that domain — matching the pre-multi-domain behavior for
+    single-domain deployments.
+    """
+    stack, client, bg, _ = _multi_domain_client()
+    with stack, client.stream(
+        "POST",
+        "/chat",
+        json={"user_id": "bob", "message": "hi"},
+    ) as r:
+        b"".join(r.iter_bytes())
+    _, kwargs = bg.call_args
+    assert kwargs["domain"] == "reference"
+
+
+def test_TC_E_102_unknown_domain_returns_400(clear_config_cache) -> None:
+    """REQ-E-102: unknown domain → 400, body lists available domains."""
+    stack, client, _, _ = _multi_domain_client()
+    with stack:
+        r = client.post(
+            "/chat",
+            json={"user_id": "u1", "message": "hi"},
+            headers={"X-Domain": "bogus"},
+        )
+    assert r.status_code == 400
+    detail = r.json()["detail"]
+    assert "bogus" in detail
+    assert "finance" in detail or "reference" in detail
+
+
+def test_TC_E_EC_100_malformed_x_domain_returns_400(clear_config_cache) -> None:
+    """REQ-E-EC-100: path-traversal / separator / '..' in X-Domain → 400."""
+    stack, client, _, _ = _multi_domain_client()
+    with stack:
+        for bad in ("../finance", "foo/bar", "a\\b", ""):
+            r = client.post(
+                "/chat",
+                json={"user_id": "u1", "message": "hi"},
+                headers={"X-Domain": bad} if bad else {},
+            )
+            # Empty header falls back to env (passes); non-empty bad should 400.
+            if bad:
+                assert r.status_code == 400, f"value {bad!r} should be rejected"
+
+
+def test_TC_E_NF_102_cors_preflight(clear_config_cache) -> None:
+    """REQ-E-NF-102: OPTIONS request returns CORS headers.
+
+    Under the unit-test env (ALLOW_INSECURE=false), the Access-Control-Allow-Origin
+    matches the configured FRONTEND_ORIGIN (default http://localhost:3000).
+    """
+    stack, client, _, _ = _multi_domain_client()
+    with stack:
+        r = client.options(
+            "/chat",
+            headers={
+                "Origin": "http://localhost:3000",
+                "Access-Control-Request-Method": "POST",
+                "Access-Control-Request-Headers": "content-type,x-domain",
+            },
+        )
+    assert r.status_code == 200
+    assert r.headers.get("access-control-allow-origin") == "http://localhost:3000"

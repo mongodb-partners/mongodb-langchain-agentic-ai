@@ -121,10 +121,11 @@ def ensure_indexes() -> None:
         name=s.long_term_memory_vector_index,
     )
 
-    # Chat history — simple compound index on session_id
-    hist = db[s.chat_history_collection]
-    with contextlib.suppress(OperationFailure):
-        hist.create_index([("SessionId", 1)], name="session_id_idx")
+    # Chat history: intentionally NOT creating an index here.
+    # ``MongoDBChatMessageHistory.__init__`` creates its own index on ``SessionId``
+    # (default name ``SessionId_1``) on first use, and pre-creating the same field
+    # under a different name causes ``IndexOptionsConflict`` when the library
+    # later tries to add its own.
 
     # Stream events TTL (30d)
     events = db[s.stream_events_collection]

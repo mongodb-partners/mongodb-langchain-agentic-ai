@@ -475,15 +475,52 @@ def test_TC_05_070_writing_node_writes_long_term_memory(clear_config_cache) -> N
     assert out["messages"][0].content == "the answer is teal"
 
 
-def test_TC_05_071_writing_node_skips_memory_when_no_store(clear_config_cache) -> None:
-    """If LangGraph doesn't inject a store (e.g. uncheckpointed graph), writing_node must not raise."""
-    with patch("agentic_ai.agents.writing_agent.get_llm") as gl:
+def test_TC_05_071_writing_node_falls_back_to_build_store_when_not_injected(
+    clear_config_cache,
+) -> None:
+    """LangGraph injects ``store`` on ``graph.invoke()`` but NOT on the async
+    ``astream_events`` path used by the FastAPI /chat SSE handler. writing_node
+    must fall back to ``build_store()`` so long-term memory keeps working on
+    both paths. The fallback is transparent: the user turn still completes,
+    and when the store is reachable the Q/A pair lands in long_term_memory.
+    """
+    fake_store = MagicMock()
+
+    with patch("agentic_ai.agents.writing_agent.get_llm") as gl, patch(
+        "agentic_ai.agents.writing_agent.build_store", return_value=fake_store
+    ) as bs:
         llm = MagicMock()
         llm.invoke.return_value = AIMessage(content="ok")
         gl.return_value = llm
         from agentic_ai.agents.writing_agent import writing_node
 
-        out = writing_node({"messages": [HumanMessage(content="hi")], "user_id": "bob"}, store=None)
+        out = writing_node(
+            {"messages": [HumanMessage(content="hi")], "user_id": "bob"}, store=None
+        )
+
+    bs.assert_called_once()
+    fake_store.put.assert_called_once()
+    assert out["messages"][0].content == "ok"
+
+
+def test_TC_05_071b_writing_node_survives_build_store_failure(
+    clear_config_cache,
+) -> None:
+    """If ``build_store()`` itself raises (e.g. Atlas unreachable on boot), the
+    user turn must still succeed. Memory is best-effort.
+    """
+    with patch("agentic_ai.agents.writing_agent.get_llm") as gl, patch(
+        "agentic_ai.agents.writing_agent.build_store",
+        side_effect=RuntimeError("cluster down"),
+    ):
+        llm = MagicMock()
+        llm.invoke.return_value = AIMessage(content="ok")
+        gl.return_value = llm
+        from agentic_ai.agents.writing_agent import writing_node
+
+        out = writing_node(
+            {"messages": [HumanMessage(content="hi")], "user_id": "bob"}, store=None
+        )
 
     assert out["messages"][0].content == "ok"
 
@@ -779,8 +816,11 @@ def test_TC_E_011_data_agent_passes_active_pack_prompt(clear_config_cache) -> No
         cra.return_value = MagicMock(invoke=MagicMock(return_value={"messages": []}))
         da.data_node({"messages": [HumanMessage(content="q")]})
         _, kwargs = cra.call_args
-        # langgraph's create_react_agent accepts prompt= kwarg
-        assert kwargs.get("prompt") == "DATA-D"
+        # langgraph's create_react_agent accepts prompt= kwarg. The data agent
+        # appends a per-domain allow-list hint after the pack prompt (so the
+        # LLM doesn't hallucinate generic collection names), so we assert the
+        # prompt starts with the pack prompt rather than equals.
+        assert kwargs.get("prompt", "").startswith("DATA-D")
     da._agent.cache_clear()
 
 
@@ -829,3 +869,196 @@ def test_TC_05_080_writing_node_recall_handles_empty_value(clear_config_cache) -
 
     system_contents = [m.content for m in captured["msgs"] if isinstance(m, SystemMessage)]
     assert "Relevant long-term memories" not in "\n".join(system_contents)
+
+
+# --- REQ-E-100..105: agents consume `domain` from RunnableConfig ---------
+
+
+def test_TC_E_100a_writing_node_uses_domain_db_for_store(clear_config_cache) -> None:
+    """REQ-E-100/105: writing_node with config.configurable.domain='finance'
+    resolves build_store to the per-domain DB, not the env-default."""
+    from unittest.mock import MagicMock, patch
+
+    from langchain_core.messages import AIMessage, HumanMessage
+
+    with patch("agentic_ai.agents.writing_agent.build_store") as bs, patch(
+        "agentic_ai.agents.writing_agent.get_llm"
+    ) as gl:
+        llm = MagicMock()
+        llm.invoke.return_value = AIMessage(content="ok")
+        gl.return_value = llm
+        bs.return_value = MagicMock()
+
+        from agentic_ai.agents.writing_agent import writing_node
+
+        writing_node(
+            {"messages": [HumanMessage(content="hi")], "user_id": "u1"},
+            {"configurable": {"domain": "finance"}},
+        )
+
+        _, kwargs = bs.call_args
+        assert kwargs["db_name"] == "agentic_ai_test_finance"
+
+
+def test_TC_E_100b_supervisor_uses_per_domain_prompt(
+    clear_config_cache, tmp_path, monkeypatch
+) -> None:
+    """REQ-E-100: supervisor reads prompt via get_prompts(domain)."""
+    from textwrap import dedent
+
+    for name, marker in (("finance", "FIN-SUP"), ("healthcare", "HC-SUP")):
+        (tmp_path / name / "seeds").mkdir(parents=True)
+        (tmp_path / name / "pack.yaml").write_text(
+            dedent(f"""
+            name: {name}
+            description: {name}
+            allow_list: []
+            """),
+            encoding="utf-8",
+        )
+        (tmp_path / name / "prompts.py").write_text(
+            f'SUPERVISOR_PROMPT = "{marker}"\n'
+            'REASONING_PROMPT = "x"\nDATA_PROMPT = "x"\n'
+            'SEARCH_PROMPT = "x"\nWRITING_PROMPT = "x"\n',
+            encoding="utf-8",
+        )
+    monkeypatch.setenv("DOMAINS_ROOT", str(tmp_path))
+    monkeypatch.setenv("DOMAIN", "finance")
+
+    from unittest.mock import MagicMock, patch
+
+    from langchain_core.messages import HumanMessage, SystemMessage
+    from pydantic import BaseModel
+
+    from agentic_ai import config, domain_pack
+
+    config.get_settings.cache_clear()
+    domain_pack.get_active_pack.cache_clear()
+
+    captured: dict = {}
+
+    class _Decision(BaseModel):
+        next: str = "reasoning"
+
+    with patch("agentic_ai.agents.supervisor.get_llm") as gl:
+        fake_llm = MagicMock()
+        fake_structured = MagicMock()
+
+        def _invoke(msgs):
+            captured["msgs"] = list(msgs)
+            return _Decision(next="reasoning")
+
+        fake_structured.invoke.side_effect = _invoke
+        fake_llm.with_structured_output.return_value = fake_structured
+        gl.return_value = fake_llm
+
+        from agentic_ai.agents.supervisor import supervisor_node
+
+        supervisor_node(
+            {"messages": [HumanMessage(content="hi")], "hop_count": 0},
+            {"configurable": {"domain": "healthcare"}},
+        )
+
+    sys_msgs = [m.content for m in captured["msgs"] if isinstance(m, SystemMessage)]
+    assert "HC-SUP" in "\n".join(sys_msgs)
+    assert "FIN-SUP" not in "\n".join(sys_msgs)
+
+
+def test_TC_E_100c_data_node_uses_per_domain_toolkit(
+    clear_config_cache, tmp_path, monkeypatch
+) -> None:
+    """REQ-E-100: data_node compiles a react-agent bound to the per-domain
+    toolkit. Spy on get_data_tools to confirm (domain, db_name) threading."""
+    from textwrap import dedent
+    from unittest.mock import MagicMock, patch
+
+    for name, al in (("finance", ["transactions"]), ("retail", ["orders"])):
+        (tmp_path / name / "seeds").mkdir(parents=True)
+        (tmp_path / name / "pack.yaml").write_text(
+            dedent(f"""
+            name: {name}
+            description: {name}
+            allow_list:
+              - {al[0]}
+            """),
+            encoding="utf-8",
+        )
+        (tmp_path / name / "prompts.py").write_text(
+            "\n".join(
+                f'{c} = "x"'
+                for c in (
+                    "SUPERVISOR_PROMPT",
+                    "REASONING_PROMPT",
+                    "DATA_PROMPT",
+                    "SEARCH_PROMPT",
+                    "WRITING_PROMPT",
+                )
+            ),
+            encoding="utf-8",
+        )
+    monkeypatch.setenv("DOMAINS_ROOT", str(tmp_path))
+
+    from agentic_ai import config, domain_pack
+
+    config.get_settings.cache_clear()
+    domain_pack.get_active_pack.cache_clear()
+
+    from agentic_ai.agents import data_agent
+
+    data_agent._agent.cache_clear()
+
+    spy: list[dict] = []
+
+    def fake_get_data_tools(domain=None, db_name=None):  # type: ignore[no-untyped-def]
+        spy.append({"domain": domain, "db_name": db_name})
+        return []
+
+    with patch(
+        "agentic_ai.agents.data_agent.get_data_tools", side_effect=fake_get_data_tools
+    ), patch("agentic_ai.agents.data_agent.create_react_agent") as cra, patch(
+        "agentic_ai.agents.data_agent.get_llm"
+    ):
+        fake_agent = MagicMock()
+        fake_agent.invoke.return_value = {"messages": []}
+        cra.return_value = fake_agent
+
+        from agentic_ai.agents.data_agent import data_node
+
+        data_node(
+            {"messages": []},
+            {"configurable": {"domain": "finance"}},
+        )
+        data_node(
+            {"messages": []},
+            {"configurable": {"domain": "retail"}},
+        )
+
+    assert {"domain": "finance", "db_name": "agentic_ai_test_finance"} in spy
+    assert {"domain": "retail", "db_name": "agentic_ai_test_retail"} in spy
+
+
+def test_TC_E_105_no_domain_in_config_falls_back(clear_config_cache) -> None:
+    """REQ-E-101/105: a request with no domain in config uses env DOMAIN —
+    backward-compat contract for CLI / single-domain invocations."""
+    from unittest.mock import MagicMock, patch
+
+    from langchain_core.messages import AIMessage, HumanMessage
+
+    with patch("agentic_ai.agents.writing_agent.build_store") as bs, patch(
+        "agentic_ai.agents.writing_agent.get_llm"
+    ) as gl:
+        llm = MagicMock()
+        llm.invoke.return_value = AIMessage(content="ok")
+        gl.return_value = llm
+        bs.return_value = MagicMock()
+
+        from agentic_ai.agents.writing_agent import writing_node
+
+        writing_node(
+            {"messages": [HumanMessage(content="hi")], "user_id": "u1"},
+            None,
+        )
+        # With no domain in config, build_store is called with db_name=None
+        # (falls back to Settings.mongodb_db inside build_store).
+        _, kwargs = bs.call_args
+        assert kwargs["db_name"] is None

@@ -1,10 +1,15 @@
-"""E2E integration tests — gated on ATLAS_URI.
+"""E2E integration tests, gated on ATLAS_URI.
 
 These exercise the full stack against a real Atlas cluster:
 - TC-08-010: resume-from-checkpoint across two build_graph invocations (same thread_id)
-- TC-08-020: stream-to-search — insert a row into `stream_events`, run the worker once,
-             confirm it became searchable via the knowledge_base vector store.
+- TC-08-020: stream-to-search, insert a row into `stream_events`, run the worker
+             once, confirm it became searchable via the knowledge_base vector store.
 - TC-08-030: LangSmith trace is emitted when LANGSMITH_TRACING=true.
+
+All tests in this module target the `reference` pack and isolate their writes
+to the ``agentic_ai_reference`` database (overridable via ``MONGODB_DB_PREFIX``)
+so they never collide with the per-domain integration suite or with a user's
+default `agentic_ai` database.
 """
 from __future__ import annotations
 
@@ -17,6 +22,25 @@ import pytest
 from langchain_core.messages import AIMessage, HumanMessage
 
 pytestmark = pytest.mark.integration
+
+
+@pytest.fixture(autouse=True)
+def _isolate_reference_pack(monkeypatch: pytest.MonkeyPatch, atlas_uri: str) -> None:
+    """Pin DOMAIN=reference and MONGODB_DB=<prefix>_reference for every test in
+    this module so writes land in an isolated database. Clears the Settings and
+    domain-pack caches so the env change actually takes effect within the
+    process. Runs for every test via ``autouse=True`` and the ``atlas_uri``
+    dependency (which itself skips when ATLAS_URI is unset).
+    """
+    db_prefix = os.environ.get("MONGODB_DB_PREFIX", "agentic_ai")
+    monkeypatch.setenv("MONGODB_URI", atlas_uri)
+    monkeypatch.setenv("MONGODB_DB", f"{db_prefix}_reference")
+    monkeypatch.setenv("DOMAIN", "reference")
+
+    from agentic_ai import config, domain_pack
+
+    config.get_settings.cache_clear()
+    domain_pack.get_active_pack.cache_clear()
 
 
 @pytest.fixture
