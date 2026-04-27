@@ -2,9 +2,9 @@
 
 Three entry surfaces expose the compiled graph:
 
-- [HTTP API](#http-api) — FastAPI with SSE streaming
-- [CLI](#cli) — `agentic-ai` command
-- [Python API](#python-api) — factories and tools
+- [HTTP API](#http-api) - FastAPI with SSE streaming
+- [CLI](#cli) - `agentic-ai` command
+- [Python API](#python-api) - factories and tools
 
 ## HTTP API
 
@@ -161,10 +161,10 @@ providers must call `.cache_clear()` first.
 
 ### `agentic_ai.graph`
 
-- `build_graph() -> CompiledStateGraph` — Compiles the supervisor graph with
+- `build_graph() -> CompiledStateGraph` - Compiles the supervisor graph with
   `MongoDBSaver` as the checkpointer and `MongoDBStore` as the long-term
   memory store. Installs the semantic cache once per process.
-- `build_graph_uncheckpointed() -> CompiledStateGraph` — Same graph without
+- `build_graph_uncheckpointed() -> CompiledStateGraph` - Same graph without
   persistence. Used only by unit tests.
 
 ### `agentic_ai.agents.state`
@@ -173,7 +173,7 @@ providers must call `.cache_clear()` first.
 from agentic_ai.agents.state import AgentState, Destination
 ```
 
-`AgentState(TypedDict)` — see [architecture.md](architecture.md#shared-state).
+`AgentState(TypedDict)` - see [architecture.md](architecture.md#shared-state).
 
 ### `agentic_ai.models`
 
@@ -183,10 +183,10 @@ from agentic_ai.agents.state import AgentState, Destination
 
 ### `agentic_ai.persistence`
 
-- `persistence.mongo.get_client() -> MongoClient` — singleton connection
+- `persistence.mongo.get_client() -> MongoClient` - singleton connection
 - `persistence.mongo.get_db() -> Database`
-- `persistence.mongo.reset_for_tests()` — clears the singleton
-- `persistence.indexes.ensure_indexes()` — idempotent DDL for every index
+- `persistence.mongo.reset_for_tests()` - clears the singleton
+- `persistence.indexes.ensure_indexes()` - idempotent DDL for every index
 - `persistence.vector_store.build_vector_store() -> MongoDBAtlasVectorSearch`
 - `persistence.graph_store.build_graph_store() -> MongoDBGraphStore`
 - `persistence.checkpointer.build_checkpointer() -> MongoDBSaver`
@@ -237,18 +237,18 @@ def knowledge_graph_search(query: str) -> str:
 
 ### `agentic_ai.tools.database_toolkit`
 
-- `enforce_safety(collection, pipeline_text, allow_list) -> str` — validates a
+- `enforce_safety(collection, pipeline_text, allow_list) -> str` - validates a
   pipeline against the [safety policy](security.md#data-agent-safety-wrapper)
   and returns a safe version or raises `QueryRefusedError`.
-- `get_data_tools() -> list[BaseTool]` — returns every toolkit tool wrapped in
+- `get_data_tools() -> list[BaseTool]` - returns every toolkit tool wrapped in
   `_SafeToolWrapper`. This is what `data_agent` binds.
-- `DEFAULT_ALLOW_LIST` — `{"orders", "customers", "products", "tickets", "faqs", "operational_data"}`.
-- `DEFAULT_PIPELINE_LIMIT` — `1000`. Injected when a pipeline lacks `$limit`.
-- `QueryRefusedError` — raised by `enforce_safety` on policy violations.
+- `DEFAULT_ALLOW_LIST` - `{"orders", "customers", "products", "tickets", "faqs", "operational_data"}`.
+- `DEFAULT_PIPELINE_LIMIT` - `1000`. Injected when a pipeline lacks `$limit`.
+- `QueryRefusedError` - raised by `enforce_safety` on policy violations.
 
 ### `agentic_ai.ingestion`
 
-- `ingestion.seed.seed_all(*, seeds_dir=None) -> dict` — runs the three seeders
+- `ingestion.seed.seed_all(*, seeds_dir=None) -> dict` - runs the three seeders
   and returns a summary.
 - `ingestion.seed.seed_knowledge_base(...) -> int`
 - `ingestion.seed.seed_knowledge_graph(...) -> int`
@@ -261,12 +261,12 @@ def knowledge_graph_search(query: str) -> str:
 
 ### `agentic_ai.evals`
 
-- `run_evaluation(*, dataset_name, experiment_prefix="agentic_ai")` — runs the
+- `run_evaluation(*, dataset_name, experiment_prefix="agentic_ai")` - runs the
   graph against a LangSmith dataset with a substring-match correctness
   evaluator.
-- `main([...])` — CLI for the above (`--dataset`, `--prefix`).
+- `main([...])` - CLI for the above (`--dataset`, `--prefix`).
 
 ### `agentic_ai.config`
 
-- `get_settings() -> Settings` — cached per process
-- `Settings` — pydantic model; see [configuration.md](configuration.md)
+- `get_settings() -> Settings` - cached per process
+- `Settings` - pydantic model; see [configuration.md](configuration.md)

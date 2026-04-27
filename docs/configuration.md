@@ -8,13 +8,13 @@ Fields read from environment variables, `.env`, or defaults in that order.
 
 | Variable | Required | Default | Notes |
 |---|---|---|---|
-| `MONGODB_URI` | yes | — | Must be `mongodb+srv://` or include `tls=true` (see [TLS enforcement](#tls-enforcement)) |
+| `MONGODB_URI` | yes | - | Must be `mongodb+srv://` or include `tls=true` (see [TLS enforcement](#tls-enforcement)) |
 | `MONGODB_DB` | no | `agentic_ai` | Database name inside the Atlas cluster |
 | `DATA_AGENT_MONGODB_URI` | no | falls back to `MONGODB_URI` | Least-privilege URI for the data agent; see [security.md](security.md) |
 | `LLM_PROVIDER` | no | `bedrock` | Any provider supported by `langchain.chat_models.init_chat_model` |
 | `LLM_MODEL` | no | `us.anthropic.claude-sonnet-4-5-v2:0` | Model ID for the configured provider |
 | `AWS_DEFAULT_REGION` | no | `us-east-1` | Used only when `LLM_PROVIDER=bedrock` |
-| `VOYAGE_API_KEY` | yes | — | Voyage AI API key (secret) |
+| `VOYAGE_API_KEY` | yes | - | Voyage AI API key (secret) |
 | `VOYAGE_DOCUMENT_MODEL` | no | `voyage-4` | High-capacity model used for ingestion |
 | `VOYAGE_QUERY_MODEL` | no | `voyage-4-lite` | Latency-optimised model used for queries |
 | `VOYAGE_MODEL` | no | `voyage-4` | Deprecated; retained for migration paths |
@@ -27,6 +27,8 @@ Fields read from environment variables, `.env`, or defaults in that order.
 | `SEMANTIC_CACHE_THRESHOLD` | no | `0.9` | Cosine similarity threshold for cache hits |
 | `MAX_HOPS` | no | `8` | Supervisor terminates after this many classifications |
 | `ALLOW_INSECURE` | no | `false` | Bypass the TLS check for local development only |
+| `DOMAIN` | no | `reference` | Active domain pack under `domains/<DOMAIN>/`. Rejected if it contains `/`, `\`, or `..`. |
+| `DOMAINS_ROOT` | no | `<repo>/domains` | Directory that holds domain packs. The container image sets this to `/app/domains`. |
 
 Unit tests set a stable subset of these via an autouse `monkeypatch` fixture
 (`tests/unit/conftest.py:12`).
@@ -36,7 +38,7 @@ Unit tests set a stable subset of these via an autouse `monkeypatch` fixture
 The change-stream worker reads resume tokens from disk. Precedence order
 (`src/agentic_ai/ingestion/stream_worker.py:29`):
 
-1. `AGENTIC_AI_STATE_DIR` — explicit override
+1. `AGENTIC_AI_STATE_DIR` - explicit override
 2. `XDG_STATE_HOME` → `$XDG_STATE_HOME/agentic_ai`
 3. Fallback: `~/.agentic_ai`
 
@@ -94,6 +96,41 @@ Upper bound on supervisor classifications per turn. The supervisor increments
 `hop_count` on every pass; once `hop_count > MAX_HOPS`, the supervisor forces
 `"finish"` and the graph terminates. This is a loop-guard, not a quality knob.
 
+The HTTP handler and CLI also set LangGraph's `recursion_limit` in the
+`RunnableConfig` to `max(4 * MAX_HOPS, 50)` so that `create_react_agent`
+specialists have room for several tool-use rounds before the outer graph's
+recursion counter trips. LangGraph's default `recursion_limit` (25) is too low
+for supervised react-agent specialists and would surface as `GraphRecursionError`
+before the supervisor could finish.
+
+## Domain packs
+
+### `DOMAIN`
+
+Selects which pack under `domains/<DOMAIN>/` backs the running process.
+Defaults to `reference`. Values must be simple identifiers - the pydantic
+validator rejects anything containing `/`, `\`, or `..` (path-traversal
+guard). The loader (`agentic_ai.domain_pack.get_active_pack`) raises
+`DomainPackError` at startup if the directory, `pack.yaml`, or `prompts.py`
+is missing, or if `pack.yaml` is missing any of `name` / `description` /
+`allow_list`, or if `prompts.py` is missing any of the five required
+constants.
+
+### `DOMAINS_ROOT`
+
+Where the loader looks for packs. Defaults to the repository root's
+`domains/` directory (resolved from `agentic_ai/config.py`'s install
+location). The container image pins it to `/app/domains`; the compose file
+bind-mounts `./domains` there so host-side edits are visible without a
+rebuild.
+
+### `MONGODB_DB_PREFIX` (test tooling only)
+
+Used by `scripts/demo.sh`, the per-domain integration tests, and the
+functional tier to map `DOMAIN` to an isolated database. Not read by
+runtime code. Defaults to `agentic_ai`, producing `agentic_ai_healthcare`,
+`agentic_ai_finance`, etc.
+
 ## TLS enforcement
 
 `Settings._enforce_tls` (`src/agentic_ai/config.py:86`) runs as a pydantic
@@ -102,7 +139,7 @@ Upper bound on supervisor classifications per turn. The supervisor increments
 - does **not** start with `mongodb+srv://`, **and**
 - does **not** contain `tls=true` or `ssl=true`
 
-`ALLOW_INSECURE=true` bypasses the check — intended only for local development
+`ALLOW_INSECURE=true` bypasses the check - intended only for local development
 against unauthenticated test clusters.
 
 ## Secret redaction
@@ -132,4 +169,8 @@ LANGSMITH_PROJECT=agentic_ai
 
 SEMANTIC_CACHE_THRESHOLD=0.9
 MAX_HOPS=8
+
+# Active domain pack (one of the five shipped packs or your own).
+# Leave unset (or set to "reference") for the neutral demo.
+DOMAIN=reference
 ```

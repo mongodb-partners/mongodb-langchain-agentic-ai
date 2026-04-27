@@ -18,10 +18,10 @@ import logging
 import uuid
 from typing import Any
 
-from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage, ToolMessage
 from langgraph.store.base import BaseStore
 
-from ..domain.prompts import WRITING_PROMPT
+from ..domain_pack import get_prompts
 from ..models import get_llm
 from ..persistence.store import build_namespace
 from .state import AgentState
@@ -34,6 +34,41 @@ def _last_human_text(state: AgentState) -> str:
         if isinstance(m, HumanMessage):
             return str(m.content)
     return ""
+
+
+def _plain_text(content: Any) -> str:
+    """Extract a plain-text projection from a LangChain message ``content`` field.
+
+    AIMessages from react-agent specialists carry structured content blocks
+    (``[{"type": "text", ...}, {"type": "tool_use", ...}]``). Bedrock Anthropic
+    enforces strict ``tool_use`` ↔ ``tool_result`` pairing on any subsequent
+    request that includes them, so forwarding raw scaffolding to the writer is
+    fragile. We project to plain text instead: the writer only needs the prose.
+    """
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts: list[str] = []
+        for block in content:
+            if isinstance(block, dict) and block.get("type") == "text":
+                parts.append(str(block.get("text", "")))
+        return "\n".join(p for p in parts if p)
+    return str(content)
+
+
+def _summarize_specialist_output(messages: list[BaseMessage]) -> str:
+    """Collapse prior AIMessages (excluding tool-use scaffolding) into a single
+    block of plain text. ToolMessages are dropped entirely.
+    """
+    chunks: list[str] = []
+    for m in messages:
+        if isinstance(m, ToolMessage):
+            continue
+        if isinstance(m, AIMessage):
+            text = _plain_text(m.content).strip()
+            if text:
+                chunks.append(text)
+    return "\n\n".join(chunks)
 
 
 def _recall_memories(
@@ -63,7 +98,7 @@ def writing_node(state: AgentState, *, store: BaseStore | None = None) -> dict[s
     user_id = state.get("user_id")
     question = _last_human_text(state)
 
-    msgs: list[Any] = [SystemMessage(content=WRITING_PROMPT)]
+    msgs: list[Any] = [SystemMessage(content=get_prompts().writing)]
     recalled = _recall_memories(store, user_id, question)
     if recalled:
         msgs.append(
@@ -74,7 +109,21 @@ def writing_node(state: AgentState, *, store: BaseStore | None = None) -> dict[s
                 )
             )
         )
-    msgs.extend(state.get("messages", []))
+
+    # Feed the writer a clean, user-terminal conversation. Raw tool_use /
+    # tool_result scaffolding from the react-agent specialists is collapsed to a
+    # plain-text summary so Bedrock Anthropic's strict tool_use/tool_result
+    # pairing validation never sees an orphan.
+    prior_messages = state.get("messages", [])
+    summary = _summarize_specialist_output(prior_messages)
+    if summary:
+        msgs.append(
+            SystemMessage(
+                content="Prior specialist findings (use these to compose the answer):\n" + summary
+            )
+        )
+    if question:
+        msgs.append(HumanMessage(content=question))
 
     result = llm.invoke(msgs)
     ai = result if isinstance(result, AIMessage) else AIMessage(content=str(result.content))

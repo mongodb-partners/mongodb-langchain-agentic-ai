@@ -38,7 +38,7 @@ store, knowledge graph, semantic cache) is backed by MongoDB Atlas.
 ```
 
 The LLM, embedder, and reranker are provider-swappable. The persistence layer
-is not — every component depends on Atlas features (Vector Search, `$search`,
+is not - every component depends on Atlas features (Vector Search, `$search`,
 change streams, Atlas Stream Processing).
 
 ## Supervisor graph
@@ -141,7 +141,7 @@ configured with a Voyage AI vector index. The `writing_node` is the only writer:
 2. **Persist**: after the LLM responds, the turn is stored as a new memory under
    a fresh UUID key.
 
-Both sides are best-effort — any exception is swallowed and logged. See
+Both sides are best-effort - any exception is swallowed and logged. See
 `_recall_memories` and `writing_node` in `agents/writing_agent.py`.
 
 ### Semantic cache
@@ -167,7 +167,7 @@ The Search agent has three retrieval primitives:
 
 Both vector/hybrid tools fetch `3*k` candidates and pass them through
 `VoyageAIRerank` (`rerank-2.5`) before trimming to the top `k`. A reranker failure
-is non-fatal — the tool falls back to vector-store order (`_rerank` in
+is non-fatal - the tool falls back to vector-store order (`_rerank` in
 `tools/knowledge_base_search.py`).
 
 ### Asymmetric embeddings
@@ -217,32 +217,52 @@ See [streaming.md](streaming.md) for the operational steps.
 
 `src/agentic_ai/models.py` exposes three memoized factories:
 
-- `get_llm()` — uses `langchain.chat_models.init_chat_model(model_provider=...)`
+- `get_llm()` - uses `langchain.chat_models.init_chat_model(model_provider=...)`
   so flipping from Bedrock to OpenAI is a single env-var change.
-- `get_embeddings()` — `AsymmetricVoyageEmbeddings(doc, query)`, honouring an
+- `get_embeddings()` - `AsymmetricVoyageEmbeddings(doc, query)`, honouring an
   optional `VOYAGE_BASE_URL` gateway.
-- `get_reranker()` — `VoyageAIRerank(model="rerank-2.5", ...)`.
+- `get_reranker()` - `VoyageAIRerank(model="rerank-2.5", ...)`.
 
 Every agent, tool, retriever, and cache obtains its LLM or embedder through
 these factories, so swapping providers touches one module.
 
-## Domain layer
+## Domain packs
 
-`src/agentic_ai/domain/` is the only directory that encodes a specific industry
-vocabulary. It contains:
+Industry-specific content lives under the top-level `domains/` directory. Five
+packs ship with the reference: `reference`, `healthcare`, `finance`, `telco`,
+`retail`. Each is a self-contained directory:
 
-- `prompts.py` — the four specialist system prompts and the supervisor prompt.
-- `seeds/knowledge_base.json` — documents to index into the vector KB.
-- `seeds/knowledge_graph.json` — entity-relation text to extract into the graph KB.
-- `seeds/operational/*.json` — rows that the `seed` command bulk-inserts into
-  operational collections named after each file (e.g. `orders.json` → `orders`).
+```
+domains/<pack>/
+├── pack.yaml                        # name, description, allow_list
+├── prompts.py                       # 5 system prompts in the domain voice
+└── seeds/
+    ├── knowledge_base.json
+    ├── knowledge_graph.json
+    └── operational/<collection>.json ...
+```
 
-Core modules (`persistence/`, `tools/`, `agents/`, `graph.py`, `server/`, `cli.py`,
-`ingestion/`) never reference domain content directly. A quality gate
-(`tests/unit/test_quality_gates.py:test_TC_08_050_domain_isolated`) greps core
-modules for industry-specific terms to catch accidental leaks.
+The active pack is selected by the `DOMAIN` environment variable
+(default `reference`). `src/agentic_ai/domain_pack.py:get_active_pack()`
+resolves the directory, loads `pack.yaml` (PyYAML), imports `prompts.py` via
+`importlib.util`, and returns a frozen `DomainPack` dataclass.
+`DomainPackError` is raised at startup if any required file or key is
+missing. The result is cached with `functools.lru_cache` for the process
+lifetime; tests clear it explicitly when mutating `DOMAIN` at runtime.
 
-See [domain-adaptation.md](domain-adaptation.md) for how to retarget the reference.
+All five prompts and the data-agent allow list are sourced from the active
+pack at node-invocation time, so the same image serves any domain simply by
+setting `DOMAIN`. The compose file bind-mounts `./domains:/app/domains:ro`
+so operators can edit packs without rebuilding.
+
+Core modules (`persistence/`, `tools/`, `agents/`, `graph.py`, `server/`,
+`cli.py`, `ingestion/`) never reference pack content directly. Quality gates
+(`tests/unit/test_quality_gates.py`) grep core modules for industry-specific
+terms, verify each shipped pack has the required files, and assert that
+every pack's `allow_list` exactly matches its `seeds/operational/` filenames.
+
+See [domain-adaptation.md](domain-adaptation.md) for how to author a new
+pack.
 
 ## Invariants
 
@@ -256,13 +276,17 @@ These are enforced structurally and by tests:
    only for tests and linters.
 5. **TLS required**: `Settings._enforce_tls` rejects any `MONGODB_URI` that is
    neither `mongodb+srv://` nor includes `tls=true` (unless `ALLOW_INSECURE=true`).
-6. **Domain isolation**: core modules must not import from `agentic_ai.domain.seeds`.
-7. **Safety wrapper on data tools**: the data agent binds only the wrapped tools
-   returned by `get_data_tools()`, never raw toolkit tools.
+6. **Domain isolation**: core modules must not read pack content directly -
+   the `agentic_ai.domain_pack` loader is the only permitted reader.
+7. **Pack boundary**: each pack's `pack.yaml:allow_list` equals its
+   `seeds/operational/` file stems (enforced by a parametrized unit test).
+8. **Safety wrapper on data tools**: the data agent binds only the wrapped tools
+   returned by `get_data_tools()`, which draws its allow list from the active
+   pack at call time.
 
 ## Related reading
 
-- [api-reference.md](api-reference.md) — HTTP, CLI, and Python entry points
-- [configuration.md](configuration.md) — every `Settings` field
-- [security.md](security.md) — safety wrapper and RBAC detail
-- [testing.md](testing.md) — how invariants are verified
+- [api-reference.md](api-reference.md) - HTTP, CLI, and Python entry points
+- [configuration.md](configuration.md) - every `Settings` field
+- [security.md](security.md) - safety wrapper and RBAC detail
+- [testing.md](testing.md) - how invariants are verified

@@ -1,7 +1,7 @@
-# Atlas CLI — one-shot cluster + indexes setup
+# Atlas CLI - one-shot cluster + indexes setup
 
 This document shows how to stand up a free-tier Atlas cluster, load seed data, and create
-every Atlas Vector Search / Search index the reference needs — without the UI.
+every Atlas Vector Search / Search index the reference needs - without the UI.
 
 ## Prerequisites
 
@@ -55,7 +55,7 @@ This creates:
 | `chat_history` | `session_id_idx` | compound on `SessionId` |
 | `stream_events` | `ts_ttl_idx` | TTL, 30 days |
 
-## 4. Stream Processing Instance (optional — for the real-time demo)
+## 4. Stream Processing Instance (optional - for the real-time demo)
 
 ```bash
 atlas streams instances create agentic_ai-sp \

@@ -1,0 +1,26 @@
+[
+  {
+    "text": "APN provisioning runbook: if a subscriber reports no data connectivity after a SIM swap, verify (1) IMSI is present on the HSS, (2) APN is set to 'internet.carrier.net' on the device, and (3) data roaming is enabled if the subscriber is outside the home region. Re-push provisioning via the OMA-DM server if (1) fails.",
+    "metadata": {"source": "runbook/apn-provisioning.pdf", "category": "troubleshooting"}
+  },
+  {
+    "text": "Plan comparison — Go Unlimited Basic vs. Go Unlimited Premium: Basic includes 50 GB of high-speed data before deprioritization and 480p video streaming; Premium includes 100 GB of high-speed data, 4K video, 15 GB of mobile hotspot, and standard international roaming in 215 destinations. Neither plan includes 5G+ millimeter-wave access.",
+    "metadata": {"source": "plans/go-unlimited-2025.pdf", "category": "plans"}
+  },
+  {
+    "text": "SLA-credit eligibility: for business customers on a named SLA, unplanned outages exceeding the uptime threshold in the applicable billing period entitle the customer to service credits per the contract schedule. Agents must not commit credits on the call; instead they file a credit-review ticket with the outage start/end and the affected MSISDNs, and the Business Operations team adjudicates within 10 business days.",
+    "metadata": {"source": "policy/business-sla-credits.pdf", "category": "business"}
+  },
+  {
+    "text": "Known issue — Device X ghost call bug: on firmware 3.4.1, a small number of devices drop to 0 signal bars after prolonged voice calls (~45 minutes). Workaround: toggle airplane mode for 10 seconds. Firmware 3.4.2 (released 2026-04-10) contains the fix and is the default OTA push.",
+    "metadata": {"source": "notices/ka-2026-04-device-x.pdf", "category": "known-issue"}
+  },
+  {
+    "text": "Porting-out timeline: a customer-initiated port-out begins when the gaining carrier submits a PAC. Standard completion is within 1 business day. If the subscriber account has an outstanding balance or an unfinished device-installment plan, the port is placed in 'pending' until the balance clears; the customer remains responsible for service until the port completes.",
+    "metadata": {"source": "policy/porting-out.pdf", "category": "account"}
+  },
+  {
+    "text": "International roaming — outbound: the standard roaming pass is $12/day in 215 destinations and activates only on days where the device connects to a non-home network. Pay-per-use rates (voice $1.79/min, SMS $0.50, data $2.05/MB) apply when the pass is not active. Agents should NEVER quote rates outside the currently published schedule; always reference the plan document.",
+    "metadata": {"source": "plans/intl-roaming.pdf", "category": "plans"}
+  }
+]

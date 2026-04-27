@@ -1,0 +1,9 @@
+name: healthcare
+description: >
+  Clinical-operations pack. The knowledge base holds de-identified clinical
+  reference content; operational collections model patients, encounters, and
+  medications. The data agent is constrained to these collections only.
+allow_list:
+  - patients
+  - encounters
+  - medications

@@ -1,0 +1,7 @@
+[
+  {"_id": "cust_R001", "name": "Ana Morales",    "email": "ana@example.com",    "tier": "platinum", "region": "us-west",    "joined_at": "2021-04-03T00:00:00Z"},
+  {"_id": "cust_R002", "name": "Ben Patel",      "email": "ben@example.com",    "tier": "gold",     "region": "us-east",    "joined_at": "2023-07-19T00:00:00Z"},
+  {"_id": "cust_R003", "name": "Chen Wei",       "email": "chen@example.com",   "tier": "member",   "region": "eu-central", "joined_at": "2024-11-10T00:00:00Z"},
+  {"_id": "cust_R004", "name": "Dana Okonkwo",   "email": "dana@example.com",   "tier": "gold",     "region": "sa-east",    "joined_at": "2022-01-28T00:00:00Z"},
+  {"_id": "cust_R005", "name": "Evan Lindqvist", "email": "evan@example.com",   "tier": "member",   "region": "eu-north",   "joined_at": "2026-03-05T00:00:00Z"}
+]

@@ -1,0 +1,5 @@
+[
+  {"_id": "plan_basic",    "name": "Go Unlimited Basic",   "monthly_price": 60.00, "data_gb": 50,  "voice_minutes": "unlimited", "sms": "unlimited", "network": "4G/5G"},
+  {"_id": "plan_premium",  "name": "Go Unlimited Premium", "monthly_price": 85.00, "data_gb": 100, "voice_minutes": "unlimited", "sms": "unlimited", "network": "4G/5G"},
+  {"_id": "plan_business", "name": "Business Pro",         "monthly_price": 120.00,"data_gb": 200, "voice_minutes": "unlimited", "sms": "unlimited", "network": "4G/5G"}
+]

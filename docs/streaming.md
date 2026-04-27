@@ -2,7 +2,7 @@
 
 The streaming path wires Kafka events through Atlas Stream Processing into
 the knowledge base so freshly ingested data becomes searchable in near-real
-time. This is optional — the core graph works without it.
+time. This is optional - the core graph works without it.
 
 ## Flow
 
@@ -14,9 +14,9 @@ time. This is optional — the core graph works without it.
         │
         ▼
    Atlas Stream Processing
-     $source          — reads from Kafka
-     $tumblingWindow  — 10s window, group by event_type
-     $merge           — upsert into agentic_ai.stream_events
+     $source          - reads from Kafka
+     $tumblingWindow  - 10s window, group by event_type
+     $merge           - upsert into agentic_ai.stream_events
         │
         ▼
    stream_events collection
@@ -83,7 +83,7 @@ spec = asp.default_pipeline_spec(
 asp.register_pipeline("<SP-URI>", pipeline_name="agentic_ai_events_to_atlas", pipeline_spec=spec)
 ```
 
-`register_pipeline` is idempotent — re-registering an existing processor is a
+`register_pipeline` is idempotent - re-registering an existing processor is a
 no-op.
 
 ### 3. Run the change-stream worker

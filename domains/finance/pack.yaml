@@ -1,0 +1,8 @@
+name: finance
+description: >
+  Retail-banking pack. The knowledge base holds product disclosures and policy
+  documents; operational collections model accounts, transactions, and customers.
+allow_list:
+  - accounts
+  - transactions
+  - customers

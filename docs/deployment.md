@@ -1,8 +1,38 @@
 # Deployment
 
-The reference ships two deployment surfaces: a production-ready Docker image
-for the FastAPI app, and a `docker-compose` harness for the streaming demo.
-This guide covers both, plus the one-shot Atlas bootstrap.
+The reference ships three deployment surfaces: a `scripts/demo.sh <domain>`
+one-command launcher, a production-ready Docker image for the FastAPI app,
+and a `docker-compose` harness for the streaming demo. This guide covers all
+three, plus the one-shot Atlas bootstrap.
+
+## Single-command demo
+
+```bash
+scripts/demo.sh healthcare   # or: reference | finance | telco | retail | <your-pack>
+```
+
+`scripts/demo.sh` wraps the full deploy sequence:
+
+1. Validate the `<domain>` argument (rejects path separators / `..`, confirms
+   the pack exists under `domains/`).
+2. Export `DOMAIN=<domain>` and `MONGODB_DB=${MONGODB_DB_PREFIX:-agentic_ai}_<domain>`
+   so each pack maps to an isolated database.
+3. `docker compose up -d` (the compose file bind-mounts `./domains` into the
+   container, so no rebuild is needed when switching packs).
+4. Poll `GET /health` every 2 s until it returns 200 (120 s timeout).
+5. `docker compose exec agentic_ai agentic-ai seed` - loads the pack's
+   knowledge base, knowledge graph, and operational seeds into the isolated DB.
+6. Print the base URL for `/chat`.
+
+Env overrides:
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `COMPOSE` | `docker compose` | Override the compose CLI |
+| `HEALTH_URL` | `http://localhost:${AGENTIC_AI_PORT:-8011}/health` | Health probe target |
+| `TIMEOUT` | `120` | Seconds to wait for health |
+| `MONGODB_DB_PREFIX` | `agentic_ai` | DB prefix; final DB = `<prefix>_<domain>` |
+| `AGENTIC_AI_PORT` | `8011` | Host port mapped to container 8000 |
 
 ## Atlas bootstrap
 
@@ -43,7 +73,8 @@ Key characteristics:
 - `UV_COMPILE_BYTECODE=1` precompiles `.pyc` files at build time.
 - Runs as the `agentic_ai` UID 1000 user.
 - Exposes `8000`.
-- Default command: `agentic_ai serve --host 0.0.0.0 --port 8000`.
+- Default command: `agentic-ai serve --host 0.0.0.0 --port 8000`.
+- `COPY domains ./domains` bakes a baseline of every shipped pack; `ENV DOMAINS_ROOT=/app/domains` tells the loader where to look. The compose file overlays this with a bind mount so operators can edit packs without rebuilding.
 
 ### Build
 
@@ -54,15 +85,21 @@ docker build -t agentic_ai:local .
 ### Run
 
 ```bash
-docker run --rm -p 8010:8000 --env-file .env agentic_ai:local
+docker run --rm -p 8011:8000 \
+  --env-file .env \
+  -e DOMAIN=healthcare \
+  -v "$PWD/domains:/app/domains:ro" \
+  agentic_ai:local
 ```
 
 ### Override the command
 
-Run the seed loader instead of the server:
+Run the seed loader for the active pack:
 
 ```bash
-docker run --rm --env-file .env agentic_ai:local agentic_ai seed
+docker run --rm --env-file .env -e DOMAIN=healthcare \
+  -v "$PWD/domains:/app/domains:ro" \
+  agentic_ai:local agentic-ai seed
 ```
 
 Run the streaming worker:
@@ -74,14 +111,23 @@ docker run --rm --env-file .env agentic_ai:local \
 
 ### `docker-compose` (top level)
 
-`docker-compose.yml` at the repo root wraps the image with a health check:
+`docker-compose.yml` at the repo root wraps the image with a health check,
+passes `DOMAIN` / `MONGODB_DB` through from the host, and bind-mounts
+`./domains:/app/domains:ro` so pack changes take effect on container restart
+(no rebuild):
 
 ```bash
+# Reference pack, default DB name
 docker compose up -d
+
+# Healthcare pack, isolated DB
+DOMAIN=healthcare MONGODB_DB=agentic_ai_healthcare docker compose up -d
+docker compose exec -T agentic_ai agentic-ai seed
 ```
 
 The health check polls `http://127.0.0.1:8000/health` every 10 s. The
-container listens on port `8010` on the host (`8010:8000`).
+container listens on host port `8011` by default (override with
+`AGENTIC_AI_PORT`). `scripts/demo.sh <domain>` wraps the whole sequence.
 
 ## Streaming stack
 
@@ -108,7 +154,7 @@ The `langgraph.json` manifest at the repo root declares a single graph:
 
 Run it locally with `uv run langgraph dev` (opens the LangGraph Studio
 playground). Deploy to LangGraph Platform by following the platform's deploy
-workflow — the manifest is already compatible.
+workflow - the manifest is already compatible.
 
 ## Production checklist
 
@@ -116,7 +162,7 @@ workflow — the manifest is already compatible.
   dedicated nodes or Atlas Stream Processing.
 - **Indexes**: run `ensure_indexes()` once from a bootstrap job bound to the
   `agentic_ai_admin` Atlas role, then rotate the admin credential.
-- **RBAC**: follow [operators/rbac-example.md](operators/rbac-example.md) —
+- **RBAC**: follow [operators/rbac-example.md](operators/rbac-example.md) -
   separate credentials for app runtime, data agent, ingestion, and DDL.
 - **IP access list**: restrict to runtime VPC CIDRs and CI egress. No laptops.
 - **Secrets**: keep `.env` out of images. Provide via AWS Secrets Manager,
@@ -125,7 +171,7 @@ workflow — the manifest is already compatible.
 - **LLM cache**: `SEMANTIC_CACHE_THRESHOLD` defaults to 0.9. Drop it lower
   only after measuring cache-hit false-positive rates.
 - **Hops**: `MAX_HOPS` defaults to 8. Instrument and alert on the
-  `hop_count > MAX_HOPS` warning log — it indicates the supervisor is
+  `hop_count > MAX_HOPS` warning log - it indicates the supervisor is
   looping on user traffic.
 - **Health check**: the Docker health check is a Python one-liner hitting
   `/health`. Behind a load balancer, point the LB probe at `/health` too.

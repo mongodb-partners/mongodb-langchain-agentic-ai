@@ -1,4 +1,4 @@
-"""Sub-phase 1: Bootstrap sanity checks."""
+"""Unit tests: Bootstrap sanity checks."""
 from __future__ import annotations
 
 import tomllib

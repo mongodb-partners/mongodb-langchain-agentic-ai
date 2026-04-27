@@ -61,14 +61,24 @@ minute or two to become queryable.
 ## 4. Seed sample data
 
 ```bash
+# Default (reference pack): orders / customers / products
 uv run agentic-ai seed
+
+# Pick a different pack - no code or image changes needed
+DOMAIN=healthcare uv run agentic-ai seed
 ```
 
-This loads three fixture files from `src/agentic_ai/domain/seeds/`:
+This loads three fixture files from the active pack's `domains/<DOMAIN>/seeds/`:
 
-- `knowledge_base.json` — embedded into the vector KB
-- `knowledge_graph.json` — extracted into the graph KB
-- `operational/*.json` — bulk-inserted into `customers`, `orders`, `products`
+- `knowledge_base.json` - embedded into the vector KB
+- `knowledge_graph.json` - extracted into the graph KB
+- `operational/*.json` - bulk-inserted into the pack's operational collections
+  (e.g. `customers` / `orders` / `products` for `retail`;
+  `patients` / `encounters` / `medications` for `healthcare`).
+
+`DOMAIN` defaults to `reference`. See
+[domain-adaptation.md](domain-adaptation.md) for the full pack model and the
+list of shipped packs.
 
 ## 5. Ask a question
 
@@ -79,7 +89,7 @@ uv run agentic-ai chat --user alice
 ```
 
 ```
-agentic_ai chat (user=alice, thread=cli-default) — Ctrl-D to exit
+agentic_ai chat (user=alice, thread=cli-default) - Ctrl-D to exit
 > What indexes does Atlas Vector Search require?
 ```
 
@@ -97,9 +107,9 @@ uv run agentic-ai serve --port 8000
 
 FastAPI is now serving:
 
-- `POST /chat` — SSE stream (send `{ "user_id": "...", "message": "..." }`)
-- `POST /feedback` — persist a score and mirror it to LangSmith
-- `GET /health` — pings MongoDB
+- `POST /chat` - SSE stream (send `{ "user_id": "...", "message": "..." }`)
+- `POST /feedback` - persist a score and mirror it to LangSmith
+- `GET /health` - pings MongoDB
 
 Smoke-test with curl:
 
@@ -110,6 +120,18 @@ curl -N -X POST http://localhost:8000/chat \
 ```
 
 SSE frames arrive one `data:` line at a time, ending with `event: done`.
+
+## 6a. Single-command deploy
+
+For the whole sequence (compose up → health → seed → URL), use:
+
+```bash
+scripts/demo.sh healthcare
+```
+
+Re-run with a different `<domain>` to swap packs. The container does not
+rebuild between runs - `domains/` is bind-mounted so changes are picked up on
+container restart.
 
 ## 7. Explore with LangGraph Studio
 
@@ -124,8 +146,8 @@ state at each super-step, and replay from a checkpoint.
 
 ## What next
 
-- [Architecture](architecture.md) — how the supervisor graph fits together
-- [Configuration](configuration.md) — env vars, collection names, tunables
-- [Streaming](streaming.md) — wire up Kafka + Atlas Stream Processing
-- [Testing](testing.md) — run the test suite
-- [Domain Adaptation](domain-adaptation.md) — point the reference at a new industry
+- [Architecture](architecture.md) - how the supervisor graph fits together
+- [Configuration](configuration.md) - env vars, collection names, tunables
+- [Streaming](streaming.md) - wire up Kafka + Atlas Stream Processing
+- [Testing](testing.md) - run the test suite
+- [Domain Adaptation](domain-adaptation.md) - point the reference at a new industry

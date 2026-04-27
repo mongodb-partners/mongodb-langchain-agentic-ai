@@ -61,8 +61,14 @@ def create_app() -> FastAPI:
         from langchain_core.messages import HumanMessage
 
         thread_id = req.thread_id or f"{req.user_id}:default"
+        # Raise the default (25) — a create_react_agent specialist's internal
+        # tool-use rounds share the outer graph's recursion counter, so the
+        # default exhausts before the supervisor can finish. 4x MAX_HOPS gives
+        # every hop ample slack for tool-use chains while still bounding runaways.
+        recursion_limit = max(4 * get_settings().max_hops, 50)
         config: RunnableConfig = {
-            "configurable": {"thread_id": thread_id, "user_id": req.user_id}
+            "configurable": {"thread_id": thread_id, "user_id": req.user_id},
+            "recursion_limit": recursion_limit,
         }
         input_state = {
             "messages": [HumanMessage(content=req.message)],

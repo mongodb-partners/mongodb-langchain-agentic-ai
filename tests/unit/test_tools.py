@@ -1,4 +1,4 @@
-"""Sub-phase 4: Tool-layer unit tests."""
+"""Unit tests: Tool layer."""
 from __future__ import annotations
 
 import json
@@ -274,6 +274,151 @@ def test_TC_04_allow_list_enforced() -> None:
         enforce_safety("not_in_list", json.dumps([{"$match": {}}]), {"orders"})
 
 
+def test_TC_04_046_safe_wrapper_preserves_inner_args_schema() -> None:
+    """Regression: the wrapper must propagate ``args_schema`` from the inner
+    tool so LangGraph's react agent generates tool calls matching the inner's
+    parameter shape. Without this, Bedrock emits ``{args: "..."}`` and the
+    inner's ``_run(collection=..., query=...)`` signature rejects the call.
+    """
+    from langchain_core.tools import BaseTool
+    from pydantic import BaseModel
+
+    from agentic_ai.tools import database_toolkit as dbt
+
+    class _InnerInput(BaseModel):
+        collection: str
+        query: str
+
+    class _Inner(BaseTool):
+        name: str = "query_mongo"
+        description: str = "run query"
+        args_schema: type[BaseModel] = _InnerInput
+
+        def _run(self, *args, **kwargs):
+            return "ran"
+
+    wrapped = dbt._SafeToolWrapper(inner=_Inner(), allow_list={"orders"})
+    assert wrapped.args_schema is _InnerInput
+
+
+def test_TC_E_020_allow_list_from_active_pack(
+    clear_config_cache, monkeypatch, tmp_path
+) -> None:
+    """REQ-E-020: `_SafeToolWrapper.allow_list` defaults to active pack's allow_list."""
+    from textwrap import dedent
+    name = "pt"
+    (tmp_path / name / "seeds").mkdir(parents=True)
+    (tmp_path / name / "pack.yaml").write_text(dedent(
+        """
+        name: pt
+        description: test
+        allow_list:
+          - alpha
+          - beta
+        """
+    ), encoding="utf-8")
+    (tmp_path / name / "prompts.py").write_text(
+        "\n".join(
+            f'{c} = "x"'
+            for c in (
+                "SUPERVISOR_PROMPT",
+                "REASONING_PROMPT",
+                "DATA_PROMPT",
+                "SEARCH_PROMPT",
+                "WRITING_PROMPT",
+            )
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("DOMAINS_ROOT", str(tmp_path))
+    monkeypatch.setenv("DOMAIN", name)
+
+    from langchain_core.tools import BaseTool
+
+    from agentic_ai import config, domain_pack
+    from agentic_ai.tools import database_toolkit as dbt
+
+    config.get_settings.cache_clear()
+    domain_pack.get_active_pack.cache_clear()
+
+    class _Inner(BaseTool):
+        name: str = "t"
+        description: str = "d"
+
+        def _run(self, *args, **kwargs):
+            return "ok"
+
+    # Build wrappers via the public API path
+    fake_tk = MagicMock()
+    fake_tk.get_tools.return_value = [_Inner()]
+    dbt._toolkit.cache_clear()
+    from unittest.mock import patch
+
+    with patch("agentic_ai.tools.database_toolkit._toolkit", return_value=fake_tk):
+        tools = dbt.get_data_tools()
+
+    assert tools[0].allow_list == {"alpha", "beta"}
+
+
+def test_TC_E_021_empty_allow_list_refuses_all(
+    clear_config_cache, monkeypatch, tmp_path
+) -> None:
+    """REQ-E-021: pack with empty allow_list causes every query to be refused."""
+    from textwrap import dedent
+    name = "pempty"
+    (tmp_path / name / "seeds").mkdir(parents=True)
+    (tmp_path / name / "pack.yaml").write_text(dedent(
+        """
+        name: pempty
+        description: test
+        allow_list: []
+        """
+    ), encoding="utf-8")
+    (tmp_path / name / "prompts.py").write_text(
+        "\n".join(
+            f'{c} = "x"'
+            for c in (
+                "SUPERVISOR_PROMPT",
+                "REASONING_PROMPT",
+                "DATA_PROMPT",
+                "SEARCH_PROMPT",
+                "WRITING_PROMPT",
+            )
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("DOMAINS_ROOT", str(tmp_path))
+    monkeypatch.setenv("DOMAIN", name)
+
+    from langchain_core.tools import BaseTool
+
+    from agentic_ai import config, domain_pack
+    from agentic_ai.tools import database_toolkit as dbt
+
+    config.get_settings.cache_clear()
+    domain_pack.get_active_pack.cache_clear()
+
+    class _Inner(BaseTool):
+        name: str = "t"
+        description: str = "d"
+
+        def _run(self, *args, **kwargs):
+            return "inner-ran"
+
+    fake_tk = MagicMock()
+    fake_tk.get_tools.return_value = [_Inner()]
+    dbt._toolkit.cache_clear()
+    from unittest.mock import patch
+
+    with patch("agentic_ai.tools.database_toolkit._toolkit", return_value=fake_tk):
+        tools = dbt.get_data_tools()
+
+    # Any collection is refused
+    result = tools[0]._run(query=json.dumps([{"$match": {}}]), collection="orders")
+    assert isinstance(result, str) and result.startswith("QUERY REFUSED")
+    assert "no collections are allowed" in result or "allow-list" in result
+
+
 def test_TC_04_keyword_destructive_blocked() -> None:
     from agentic_ai.tools.database_toolkit import QueryRefusedError, enforce_safety
 
@@ -345,7 +490,7 @@ def test_TC_04_043_safe_wrapper_refuses_unsafe_and_runs_safe() -> None:
             return "ran"
 
     inner = _Inner()
-    wrapped = dbt._SafeToolWrapper(inner=inner)
+    wrapped = dbt._SafeToolWrapper(inner=inner, allow_list={"orders"})
 
     # Unsafe pipeline → refused string, inner never invoked
     result = wrapped._run(
@@ -378,7 +523,7 @@ def test_TC_04_044_safe_wrapper_arun_delegates_to_run() -> None:
         def _run(self, *args, **kwargs):
             return "sync-result"
 
-    wrapped = dbt._SafeToolWrapper(inner=_Inner())
+    wrapped = dbt._SafeToolWrapper(inner=_Inner(), allow_list={"orders"})
     result = asyncio.new_event_loop().run_until_complete(
         wrapped._arun(query=json.dumps([{"$match": {}}]), collection="orders")
     )
@@ -402,7 +547,7 @@ def test_TC_04_045_safe_wrapper_handles_pipeline_kwarg_and_positional() -> None:
             captured["kwargs"] = dict(kwargs)
             return "ok"
 
-    wrapped = dbt._SafeToolWrapper(inner=_Inner())
+    wrapped = dbt._SafeToolWrapper(inner=_Inner(), allow_list={"orders"})
 
     wrapped._run(pipeline=json.dumps([{"$match": {}}]), collection="orders")
     stages = json.loads(captured["kwargs"]["pipeline"])

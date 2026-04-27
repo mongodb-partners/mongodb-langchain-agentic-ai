@@ -1,0 +1,14 @@
+[
+  {
+    "text": "Regulation E governs electronic funds transfers. Regulation Z governs credit-card billing errors. Consumer checking accounts are subject to Regulation E. Credit-card accounts are subject to Regulation Z.",
+    "metadata": {"source": "kg/regs"}
+  },
+  {
+    "text": "Tier 1 KYC limits transactions to 1000 USD per day. Tier 2 KYC allows domestic wires. Tier 3 KYC allows international wires. Tier 3 KYC requires source-of-funds documentation.",
+    "metadata": {"source": "kg/kyc"}
+  },
+  {
+    "text": "Goodwill fee waivers are one per twelve months. Overdraft fees are eligible for goodwill waivers. Wire fees are not eligible for goodwill waivers.",
+    "metadata": {"source": "kg/waivers"}
+  }
+]

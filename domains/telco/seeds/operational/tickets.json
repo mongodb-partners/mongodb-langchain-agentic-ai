@@ -1,0 +1,7 @@
+[
+  {"_id": "tk_3001", "subscriber_id": "sub_001", "category": "data-speed",     "severity": "S3", "status": "open",   "opened_at": "2026-04-19T09:10:00Z", "closed_at": null,                 "notes": "Customer reports slow speeds in downtown area; throttling suspected."},
+  {"_id": "tk_3002", "subscriber_id": "sub_002", "category": "billing",        "severity": "S4", "status": "open",   "opened_at": "2026-04-20T14:00:00Z", "closed_at": null,                 "notes": "Customer disputes international roaming pass charge."},
+  {"_id": "tk_3003", "subscriber_id": "sub_003", "category": "provisioning",   "severity": "S2", "status": "closed", "opened_at": "2026-04-05T08:30:00Z", "closed_at": "2026-04-05T12:00:00Z","notes": "SIM swap resolved after HSS re-provisioning."},
+  {"_id": "tk_3004", "subscriber_id": "sub_004", "category": "outage-credit",  "severity": "S1", "status": "open",   "opened_at": "2026-04-18T22:00:00Z", "closed_at": null,                 "notes": "Business SLA credit review requested; outage 2026-04-17 13:00–17:00."},
+  {"_id": "tk_3005", "subscriber_id": "sub_005", "category": "device-ghost",   "severity": "S3", "status": "open",   "opened_at": "2026-04-22T10:00:00Z", "closed_at": null,                 "notes": "Device X ghost-call; recommend firmware upgrade."}
+]

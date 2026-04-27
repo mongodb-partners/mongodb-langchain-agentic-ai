@@ -1,0 +1,9 @@
+[
+  {"_id": "txn_9001", "account_id": "acc_1001", "posted_at": "2026-04-02T10:15:00Z", "amount":   52.40, "currency": "USD", "direction": "debit",  "merchant": "Corner Grocery",  "category": "groceries", "status": "posted"},
+  {"_id": "txn_9002", "account_id": "acc_1001", "posted_at": "2026-04-14T18:00:00Z", "amount":   35.00, "currency": "USD", "direction": "debit",  "merchant": "Bank Fee",        "category": "fee",       "status": "posted"},
+  {"_id": "txn_9003", "account_id": "acc_1001", "posted_at": "2026-04-15T08:30:00Z", "amount": 1800.00, "currency": "USD", "direction": "credit", "merchant": "Payroll",         "category": "income",    "status": "posted"},
+  {"_id": "txn_9004", "account_id": "acc_1003", "posted_at": "2026-04-11T14:22:00Z", "amount":  450.00, "currency": "EUR", "direction": "debit",  "merchant": "Lufthansa",       "category": "travel",    "status": "posted"},
+  {"_id": "txn_9005", "account_id": "acc_1004", "posted_at": "2026-04-17T09:01:00Z", "amount":   89.99, "currency": "EUR", "direction": "debit",  "merchant": "Streaming Co",    "category": "entertainment","status": "posted"},
+  {"_id": "txn_9006", "account_id": "acc_1005", "posted_at": "2026-04-18T20:47:00Z", "amount":  145.00, "currency": "USD", "direction": "debit",  "merchant": "Electronics Mart","category": "retail",    "status": "posted"},
+  {"_id": "txn_9007", "account_id": "acc_1006", "posted_at": "2026-04-19T11:10:00Z", "amount":10000.00, "currency": "USD", "direction": "credit", "merchant": "Wire Transfer",   "category": "transfer",  "status": "posted"}
+]

@@ -30,3 +30,8 @@ def _set_required_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("LANGSMITH_TRACING", raising=False)
     monkeypatch.delenv("LANGSMITH_API_KEY", raising=False)
     monkeypatch.delenv("DATA_AGENT_MONGODB_URI", raising=False)
+    # Domain pack: unset so tests targeting defaults see ``reference``. Per-test
+    # fixtures (e.g. tests/unit/test_domain_pack.py) set DOMAIN explicitly when
+    # exercising a non-default pack.
+    monkeypatch.delenv("DOMAIN", raising=False)
+    monkeypatch.delenv("DOMAINS_ROOT", raising=False)

@@ -1,0 +1,14 @@
+[
+  {
+    "text": "Oral vancomycin treats Clostridioides difficile infection. Fidaxomicin treats Clostridioides difficile infection. Clostridioides difficile infection is diagnosed by NAAT or toxin assay. Metronidazole is not preferred for adult first-line C. difficile therapy.",
+    "metadata": {"source": "kg/infection-control"}
+  },
+  {
+    "text": "Enoxaparin belongs to low-molecular-weight heparins. Low-molecular-weight heparins are used for venous thromboembolism prophylaxis. Venous thromboembolism prophylaxis is required for medical and surgical inpatients. Mechanical prophylaxis is indicated when pharmacologic prophylaxis is contraindicated.",
+    "metadata": {"source": "kg/vte-prophylaxis"}
+  },
+  {
+    "text": "Metoprolol is a cardioselective beta-blocker. Bisoprolol is a cardioselective beta-blocker. Propranolol is a non-selective beta-blocker. Cardioselective beta-blockers are often tolerated after reactions to non-selective beta-blockers.",
+    "metadata": {"source": "kg/beta-blockers"}
+  }
+]

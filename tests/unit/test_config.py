@@ -1,4 +1,4 @@
-"""Sub-phase 2: Settings / configuration."""
+"""Unit tests: Settings / configuration."""
 from __future__ import annotations
 
 import pytest
@@ -84,3 +84,44 @@ def test_TC_02_081_get_settings_is_cached(clear_config_cache) -> None:
     a = get_settings()
     b = get_settings()
     assert a is b
+
+
+def test_TC_E_001_domain_defaults_to_reference(clear_config_cache) -> None:
+    """REQ-E-001: DOMAIN env unset → Settings.domain == 'reference'."""
+    from agentic_ai.config import Settings
+
+    s = Settings()
+    assert s.domain == "reference"
+
+
+def test_TC_E_001b_domain_overridden_by_env(
+    monkeypatch: pytest.MonkeyPatch, clear_config_cache
+) -> None:
+    """DOMAIN env respected."""
+    monkeypatch.setenv("DOMAIN", "healthcare")
+    from agentic_ai.config import Settings
+
+    assert Settings().domain == "healthcare"
+
+
+@pytest.mark.parametrize("bad", ["../evil", "/etc", "a/b", "..\\evil", "a\\b"])
+def test_TC_E_EC_001_domain_rejects_path_traversal(
+    bad: str, monkeypatch: pytest.MonkeyPatch, clear_config_cache
+) -> None:
+    """REQ-E-EC-001: DOMAIN with path separators or .. is rejected."""
+    monkeypatch.setenv("DOMAIN", bad)
+    from pydantic import ValidationError
+
+    from agentic_ai.config import Settings
+
+    with pytest.raises((ValueError, ValidationError), match="DOMAIN"):
+        Settings()
+
+
+def test_TC_E_001c_domains_root_defaults_to_repo_domains(clear_config_cache) -> None:
+    """domains_root defaults to <repo>/domains."""
+    from agentic_ai.config import Settings
+
+    s = Settings()
+    assert s.domains_root.name == "domains"
+    assert s.domains_root.is_absolute()

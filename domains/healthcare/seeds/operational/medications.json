@@ -1,0 +1,8 @@
+[
+  {"_id": "med_7001", "patient_id": "pt_001", "drug_name": "furosemide",    "rxnorm": "4603",  "dose": "40 mg",  "route": "PO", "frequency": "BID",  "started_on": "2026-03-14", "stopped_on": null},
+  {"_id": "med_7002", "patient_id": "pt_001", "drug_name": "metoprolol",    "rxnorm": "6918",  "dose": "25 mg",  "route": "PO", "frequency": "BID",  "started_on": "2026-03-14", "stopped_on": null},
+  {"_id": "med_7003", "patient_id": "pt_002", "drug_name": "lisinopril",    "rxnorm": "29046", "dose": "10 mg",  "route": "PO", "frequency": "QD",   "started_on": "2024-05-01", "stopped_on": null},
+  {"_id": "med_7004", "patient_id": "pt_003", "drug_name": "enoxaparin",    "rxnorm": "67108", "dose": "40 mg",  "route": "SC", "frequency": "QD",   "started_on": "2026-04-08", "stopped_on": "2026-04-13"},
+  {"_id": "med_7005", "patient_id": "pt_003", "drug_name": "vancomycin",    "rxnorm": "11124", "dose": "125 mg", "route": "PO", "frequency": "QID",  "started_on": "2026-04-11", "stopped_on": null},
+  {"_id": "med_7006", "patient_id": "pt_004", "drug_name": "acetaminophen", "rxnorm": "161",   "dose": "500 mg", "route": "PO", "frequency": "Q6H",  "started_on": "2026-04-18", "stopped_on": "2026-04-19"}
+]

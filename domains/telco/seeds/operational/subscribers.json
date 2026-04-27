@@ -1,0 +1,7 @@
+[
+  {"_id": "sub_001", "msisdn": "15551230001", "name": "Ravi Desai",    "plan_id": "plan_premium",  "status": "active",    "activated_at": "2024-02-10T00:00:00Z", "region": "na-west"},
+  {"_id": "sub_002", "msisdn": "15551230002", "name": "Mei Chen",      "plan_id": "plan_basic",    "status": "active",    "activated_at": "2025-09-01T00:00:00Z", "region": "na-east"},
+  {"_id": "sub_003", "msisdn": "15551230003", "name": "Oscar Rojas",   "plan_id": "plan_basic",    "status": "suspended", "activated_at": "2023-06-15T00:00:00Z", "region": "na-central"},
+  {"_id": "sub_004", "msisdn": "15551230004", "name": "Amelia Novak",  "plan_id": "plan_business", "status": "active",    "activated_at": "2022-11-22T00:00:00Z", "region": "eu-west"},
+  {"_id": "sub_005", "msisdn": "15551230005", "name": "Kenji Watanabe","plan_id": "plan_premium",  "status": "active",    "activated_at": "2026-01-12T00:00:00Z", "region": "na-west"}
+]

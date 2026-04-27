@@ -13,6 +13,31 @@ from unittest.mock import MagicMock
 import pytest
 
 
+def pytest_addoption(parser: pytest.Parser) -> None:
+    """Add ``--domain`` for both the integration and functional tiers.
+
+    Tiers that parametrize over the active pack (see
+    ``tests/integration/test_per_domain_seed_and_search.py`` and
+    ``tests/functional/*``) read this option to restrict the run to one pack at
+    a time. When omitted, those tiers default to all five shipped packs.
+    """
+    parser.addoption(
+        "--domain",
+        action="append",
+        default=None,
+        help=(
+            "Domain pack(s) to exercise (repeatable). Defaults to all shipped "
+            "packs for tiers that parametrize over domain."
+        ),
+    )
+    parser.addoption(
+        "--keep-stack",
+        action="store_true",
+        default=False,
+        help="Functional tier: do not tear down the compose stack after tests.",
+    )
+
+
 @pytest.fixture
 def mongomock_client() -> Iterator[Any]:
     """In-memory MongoDB client via mongomock."""

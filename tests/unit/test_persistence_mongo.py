@@ -1,4 +1,4 @@
-"""Sub-phase 3: Mongo client + DB handle."""
+"""Unit tests: Mongo client + DB handle."""
 from __future__ import annotations
 
 from unittest.mock import MagicMock, patch

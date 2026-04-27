@@ -1,4 +1,4 @@
-"""Sub-phase 6: Ingestion + streaming."""
+"""Unit tests: Ingestion + streaming."""
 from __future__ import annotations
 
 import json
@@ -312,13 +312,45 @@ def test_TC_06_016_seed_all_aggregates(clear_config_cache, tmp_path) -> None:
     assert out == {"knowledge_base": 3, "knowledge_graph": 5, "operational": {"orders": 7}}
 
 
-def test_TC_06_017_default_seeds_dir_points_to_package() -> None:
-    """``_default_seeds_dir`` resolves to ``src/agentic_ai/domain/seeds``."""
+def test_TC_E_030_default_seeds_dir_points_to_active_pack(
+    tmp_path, monkeypatch
+) -> None:
+    """REQ-E-030: ``_default_seeds_dir`` resolves to ``<domains_root>/<DOMAIN>/seeds``."""
+    # Arrange a minimal pack at tmp_path/<name>/seeds
+    from textwrap import dedent
+    name = "packseed"
+    (tmp_path / name / "seeds").mkdir(parents=True)
+    (tmp_path / name / "pack.yaml").write_text(dedent(
+        f"""
+        name: {name}
+        description: test
+        allow_list: []
+        """
+    ), encoding="utf-8")
+    (tmp_path / name / "prompts.py").write_text(
+        "\n".join(
+            f'{c} = "x"'
+            for c in (
+                "SUPERVISOR_PROMPT",
+                "REASONING_PROMPT",
+                "DATA_PROMPT",
+                "SEARCH_PROMPT",
+                "WRITING_PROMPT",
+            )
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("DOMAINS_ROOT", str(tmp_path))
+    monkeypatch.setenv("DOMAIN", name)
+
+    from agentic_ai import config, domain_pack
     from agentic_ai.ingestion.seed import _default_seeds_dir
 
+    config.get_settings.cache_clear()
+    domain_pack.get_active_pack.cache_clear()
+
     p = _default_seeds_dir()
-    assert p.name == "seeds"
-    assert p.parent.name == "domain"
+    assert p == tmp_path / name / "seeds"
 
 
 def test_TC_06_051_stream_worker_ignores_non_mutations(clear_config_cache) -> None:
@@ -490,7 +522,7 @@ def test_TC_06_producer_can_be_imported() -> None:
 
 
 # ---------------------------------------------------------------------------
-# Sub-phase 9: Atlas Stream Processing helper (agentic_ai.ingestion.asp)
+# Atlas Stream Processing helper (agentic_ai.ingestion.asp)
 # ---------------------------------------------------------------------------
 
 

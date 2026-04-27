@@ -1,0 +1,26 @@
+[
+  {
+    "text": "Standard return policy: unopened merchandise may be returned within 30 days of delivery for a full refund to the original payment method. Opened electronics may be returned within 15 days subject to a 15% restocking fee. Personalized and final-sale items are not returnable. Customers must provide the order ID or the email associated with the order.",
+    "metadata": {"source": "policies/returns.pdf", "category": "returns"}
+  },
+  {
+    "text": "Promotion stacking rules: one storewide percent-off coupon may be combined with one category-specific dollar-off coupon; two percent-off coupons cannot be combined. Loyalty-program points always apply on the net total after discounts. Bundle discounts are calculated before coupons.",
+    "metadata": {"source": "policies/promotions.pdf", "category": "pricing"}
+  },
+  {
+    "text": "Shipping SLA: standard ground ships within 2 business days and delivers in 3–7 business days. Expedited 2-day ships same-day if ordered before 1:00 PM ET. Heavy / oversize items (over 60 lb) ship via freight and typically deliver in 5–10 business days with a scheduled delivery window.",
+    "metadata": {"source": "policies/shipping.pdf", "category": "fulfillment"}
+  },
+  {
+    "text": "Price-match policy: we match identified competitor prices within 14 days of purchase on identical in-stock items. Marketplace sellers, auction sites, and flash-sale or daily-deal sites are excluded. Price match is applied as a refund of the difference to the original payment method.",
+    "metadata": {"source": "policies/price-match.pdf", "category": "pricing"}
+  },
+  {
+    "text": "Loyalty program tiers: Member (0 points) earns 1 point per $1; Gold (5,000 points/yr) earns 1.25 points per $1 and free standard shipping; Platinum (15,000 points/yr) earns 1.5 points per $1, free expedited shipping, and priority customer service.",
+    "metadata": {"source": "policies/loyalty.pdf", "category": "loyalty"}
+  },
+  {
+    "text": "Fraud hold escalation: an order is placed on manual-review hold when (a) the billing and shipping countries differ and the order value exceeds $500, or (b) three or more orders from the same IP address within 1 hour, or (c) a payment-auth verification mismatch. Agents must never release a held order without Loss Prevention authorization.",
+    "metadata": {"source": "runbooks/fraud-hold.pdf", "category": "fraud"}
+  }
+]

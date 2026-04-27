@@ -1,4 +1,4 @@
-"""Sub-phase 7: Interfaces — FastAPI server, CLI, langgraph.json, evals."""
+"""Unit tests: Interfaces — FastAPI server, CLI, langgraph.json, evals."""
 from __future__ import annotations
 
 import json

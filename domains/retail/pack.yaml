@@ -1,0 +1,8 @@
+name: retail
+description: >
+  Retail / e-commerce pack. The knowledge base holds product FAQs and policy
+  documentation; operational collections model orders, customers, and products.
+allow_list:
+  - orders
+  - customers
+  - products

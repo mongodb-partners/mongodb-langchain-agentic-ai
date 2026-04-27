@@ -21,7 +21,7 @@ developer-only flag; production deployments should never set it.
 `Settings.__repr__` and `Settings.__str__` return
 `<Settings db=<name> provider=<name> [redacted]>`. The `mongodb_uri`,
 `data_agent_mongodb_uri`, `voyage_api_key`, and `langsmith_api_key` fields are
-`SecretStr` — their values are never interpolated into the representation, so
+`SecretStr` - their values are never interpolated into the representation, so
 accidental logging cannot leak them.
 
 Connection errors in `persistence/mongo.py:get_client` re-raise with the URI
@@ -61,7 +61,7 @@ The agent observes the refusal and can reroute.
 `tools/database_toolkit.py:_database`. When set, the data agent connects with
 that URI (typically bound to the `agentic_ai_dataagent` Atlas role, which is
 read-only on a narrow set of collections). When unset, the shared
-`MONGODB_URI` is reused — convenient for demos but not recommended in
+`MONGODB_URI` is reused - convenient for demos but not recommended in
 production.
 
 Combined with the in-process wrapper this is defense in depth: a
@@ -87,7 +87,7 @@ HTTP boundary enforces the scope. Omitting it returns HTTP 422.
 ## LangSmith mirroring
 
 `POST /feedback` mirrors the user score to LangSmith only when
-`LANGSMITH_TRACING=true`. Mirror failures are logged and swallowed — the user
+`LANGSMITH_TRACING=true`. Mirror failures are logged and swallowed - the user
 request never fails on LangSmith's behalf (`server/app.py:130`).
 
 ## Change-stream resume tokens
@@ -107,7 +107,7 @@ four Atlas roles in [operators/rbac-example.md](operators/rbac-example.md):
 | `agentic_ai_app` | FastAPI/CLI/langgraph dev | Read/write app collections; no DDL; no delete on operational data |
 | `agentic_ai_dataagent` | Data agent sub-tool | Read-only on `customers`, `orders`, `products` |
 | `agentic_ai_ingest` | Seed and stream worker | Insert on KB, KG, `stream_events`; change stream |
-| `agentic_ai_admin` | `ensure_indexes()` bootstrap | `dbAdmin` — index creation only |
+| `agentic_ai_admin` | `ensure_indexes()` bootstrap | `dbAdmin` - index creation only |
 
 Supporting pieces:
 
@@ -130,12 +130,12 @@ allow list so prompt injection cannot reach them.
 
 ## Quality gates related to security
 
-- `test_TC_04_033_destructive_op_refused` — `$out` raises `QueryRefusedError`
-- `test_TC_04_040_underscore_prefix_blocked` — `_system` is refused
-- `test_TC_04_allow_list_enforced` — non-allow-listed collections raise
-- `test_TC_04_keyword_destructive_blocked` — `drop` keyword refused
-- `test_TC_04_EC_006_limit_injected_when_absent` — `$limit: 1000` is injected
-- `test_TC_04_050_data_agent_uses_dedicated_uri_when_set` — `DATA_AGENT_MONGODB_URI`
+- `test_TC_04_033_destructive_op_refused` - `$out` raises `QueryRefusedError`
+- `test_TC_04_040_underscore_prefix_blocked` - `_system` is refused
+- `test_TC_04_allow_list_enforced` - non-allow-listed collections raise
+- `test_TC_04_keyword_destructive_blocked` - `drop` keyword refused
+- `test_TC_04_EC_006_limit_injected_when_absent` - `$limit: 1000` is injected
+- `test_TC_04_050_data_agent_uses_dedicated_uri_when_set` - `DATA_AGENT_MONGODB_URI`
   is honoured when configured
-- `test_TC_07_050_user_id_required` — `POST /chat` rejects requests without `user_id`
-- `test_TC_08_050_domain_isolated` — core modules do not leak industry terms
+- `test_TC_07_050_user_id_required` - `POST /chat` rejects requests without `user_id`
+- `test_TC_08_050_domain_isolated` - core modules do not leak industry terms

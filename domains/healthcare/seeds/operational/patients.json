@@ -1,0 +1,6 @@
+[
+  {"_id": "pt_001", "name": "Alex Rivera", "date_of_birth": "1965-03-12", "sex": "F", "mrn": "MRN-10001", "primary_care_provider": "prov_101"},
+  {"_id": "pt_002", "name": "Jordan Lee",  "date_of_birth": "1982-11-04", "sex": "M", "mrn": "MRN-10002", "primary_care_provider": "prov_102"},
+  {"_id": "pt_003", "name": "Sam Okafor",  "date_of_birth": "1951-07-28", "sex": "F", "mrn": "MRN-10003", "primary_care_provider": "prov_101"},
+  {"_id": "pt_004", "name": "Taylor Kim",  "date_of_birth": "1978-02-19", "sex": "M", "mrn": "MRN-10004", "primary_care_provider": "prov_103"}
+]

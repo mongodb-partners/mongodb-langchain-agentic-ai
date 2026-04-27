@@ -1,0 +1,34 @@
+[
+  {
+    "text": "Hospital-acquired Clostridioides difficile infection (HA-CDI) guidance: patients with three or more unformed stools in 24 hours plus a positive NAAT or toxin assay meet the case definition. Initial treatment for non-severe adult episodes is oral vancomycin 125 mg four times daily for 10 days; fidaxomicin is an accepted alternative. Metronidazole is no longer preferred for adult first-line therapy.",
+    "metadata": {"source": "policy/ha-cdi-v4.pdf", "category": "infection-control"}
+  },
+  {
+    "text": "Venous thromboembolism (VTE) prophylaxis ordering rule: all adult inpatients admitted to a medical or surgical ward must have a documented VTE risk assessment within 24 hours of admission. Mechanical prophylaxis (IPC) is the default for patients with active bleeding or platelet count < 50 x10^9/L; pharmacologic prophylaxis (enoxaparin 40 mg SC daily or UFH 5000 U SC q8h) is preferred for all other eligible patients.",
+    "metadata": {"source": "policy/vte-prophylaxis-2025.pdf", "category": "pharmacy"}
+  },
+  {
+    "text": "Medication reconciliation policy: reconciliation must occur at three transitions — admission, transfer between levels of care, and discharge. Pharmacists are the accountable owner for admission reconciliation on all services except OB and psych, where the primary nurse may complete it. Discrepancies of class I (e.g., missing insulin, missing anticoagulant) must be escalated to the prescribing clinician within 2 hours.",
+    "metadata": {"source": "policy/med-rec.pdf", "category": "pharmacy"}
+  },
+  {
+    "text": "Sepsis bundle (1-hour): for adults with suspected sepsis, the following must be completed within 60 minutes of recognition — lactate measurement, blood cultures before antibiotics, broad-spectrum antibiotics administered, 30 mL/kg crystalloid started for hypotension or lactate >= 4 mmol/L, vasopressors started if MAP < 65 mmHg after fluids.",
+    "metadata": {"source": "guideline/sepsis-bundle.pdf", "category": "clinical-guideline"}
+  },
+  {
+    "text": "PHI minimum-necessary rule: when responding to an operational question that requires patient data, the assistant returns only the fields required to answer the question. Full charts are returned only on explicit request by an authorized user and are logged for audit.",
+    "metadata": {"source": "policy/phi-minimum-necessary.pdf", "category": "privacy"}
+  },
+  {
+    "text": "Beta-blocker allergy monograph: a documented allergy to one beta-blocker does not rule out the entire class; cardioselective agents (e.g., metoprolol, bisoprolol) are often tolerated after reactions to non-selective agents (e.g., propranolol). Cross-reactivity is not pharmacologically class-wide — the pharmacist should review the reaction phenotype before substituting.",
+    "metadata": {"source": "monograph/beta-blockers.pdf", "category": "drug-monograph"}
+  },
+  {
+    "text": "High-alert medications double-check: insulin, heparin, opioid PCA programming, and chemotherapy require independent double-check by two licensed practitioners before administration. The second checker must be a different user than the programmer and must verify patient, drug, dose, route, and rate independently.",
+    "metadata": {"source": "policy/high-alert-medications.pdf", "category": "safety"}
+  },
+  {
+    "text": "Discharge planning policy for CHF readmissions: patients with two or more heart-failure admissions in the prior 90 days require a transitional-care consult before discharge, including a 7-day follow-up appointment scheduled prior to leaving the hospital and a medication reconciliation by a pharmacist.",
+    "metadata": {"source": "policy/chf-transitions.pdf", "category": "care-coordination"}
+  }
+]

@@ -1,0 +1,8 @@
+name: telco
+description: >
+  Telecommunications pack. The knowledge base holds support articles and plan
+  documentation; operational collections model subscribers, tickets, and plans.
+allow_list:
+  - subscribers
+  - tickets
+  - plans

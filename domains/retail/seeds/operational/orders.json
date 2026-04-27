@@ -1,0 +1,8 @@
+[
+  {"_id": "ord_R5001", "customer_id": "cust_R001", "total": 628.99, "currency": "USD", "status": "delivered",   "created_at": "2026-03-02T10:00:00Z", "items": [{"sku": "sku_RA100", "qty": 1, "unit_price": 349.99}, {"sku": "sku_RB200", "qty": 1, "unit_price": 279.00}]},
+  {"_id": "ord_R5002", "customer_id": "cust_R001", "total":  24.00, "currency": "USD", "status": "delivered",   "created_at": "2026-04-08T09:30:00Z", "items": [{"sku": "sku_RC300", "qty": 1, "unit_price":  24.00}]},
+  {"_id": "ord_R5003", "customer_id": "cust_R002", "total": 599.00, "currency": "USD", "status": "shipped",     "created_at": "2026-04-15T13:15:00Z", "items": [{"sku": "sku_RA101", "qty": 1, "unit_price": 599.00}]},
+  {"_id": "ord_R5004", "customer_id": "cust_R003", "total":  89.50, "currency": "USD", "status": "processing",  "created_at": "2026-04-22T17:45:00Z", "items": [{"sku": "sku_RC301", "qty": 1, "unit_price":  89.50}]},
+  {"_id": "ord_R5005", "customer_id": "cust_R004", "total": 278.99, "currency": "USD", "status": "delivered",   "created_at": "2026-03-20T11:00:00Z", "items": [{"sku": "sku_RB200", "qty": 1, "unit_price": 279.00}]},
+  {"_id": "ord_R5006", "customer_id": "cust_R005", "total":  24.00, "currency": "USD", "status": "fraud-hold",  "created_at": "2026-04-21T20:00:00Z", "items": [{"sku": "sku_RC300", "qty": 1, "unit_price":  24.00}]}
+]

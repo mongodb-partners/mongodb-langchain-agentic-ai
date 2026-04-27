@@ -35,11 +35,16 @@ WORKDIR /app
 
 COPY --from=build --chown=agentic_ai:agentic_ai /app/.venv /app/.venv
 COPY --chown=agentic_ai:agentic_ai src ./src
+COPY --chown=agentic_ai:agentic_ai domains ./domains
 COPY --chown=agentic_ai:agentic_ai pyproject.toml README.md ./
+
+# Tell the domain-pack loader where packs live inside the image. Compose overrides
+# this with a bind mount so operators can edit packs without rebuilding.
+ENV DOMAINS_ROOT=/app/domains
 
 USER agentic_ai
 
 EXPOSE 8000
 
-# Default: boot the FastAPI app. Override CMD for `agentic_ai seed` / `agentic_ai chat`.
-CMD ["agentic_ai", "serve", "--host", "0.0.0.0", "--port", "8000"]
+# Default: boot the FastAPI app. Override CMD for `agentic-ai seed` / `agentic-ai chat`.
+CMD ["agentic-ai", "serve", "--host", "0.0.0.0", "--port", "8000"]

@@ -1,0 +1,30 @@
+[
+  {
+    "text": "Overdraft fee policy: standard consumer checking accounts charge $35 per overdraft item, capped at 4 items per business day. No-Overdraft checking accounts cannot overdraw — transactions that would overdraw are declined at no cost. Fees may be waived once per rolling 12-month period under the goodwill waiver program for customers in good standing.",
+    "metadata": {"source": "disclosures/overdraft-2025.pdf", "category": "fees"}
+  },
+  {
+    "text": "Regulation E dispute rights: a consumer reporting an unauthorized electronic funds transfer has 60 days from the statement date to file the dispute. The bank has 10 business days to investigate simple cases (provisional credit by day 10 if investigation takes longer). Complex cases may extend to 45 days; new-account disputes may extend to 90 days.",
+    "metadata": {"source": "policy/reg-e-dispute.pdf", "category": "dispute-rights"}
+  },
+  {
+    "text": "Regulation Z credit-card dispute rights: a cardholder has 60 days from the statement date to dispute a billing error. The issuer must acknowledge within 30 days and resolve within two complete billing cycles (and not more than 90 days). The cardholder is not liable for the disputed amount during investigation.",
+    "metadata": {"source": "policy/reg-z-dispute.pdf", "category": "dispute-rights"}
+  },
+  {
+    "text": "KYC tiering: Tier 1 (limited) — no transaction limit above $1,000 per day, no wire transfers. Tier 2 (standard) — up to $10,000 per day, domestic wires enabled. Tier 3 (enhanced) — no transaction limit per policy, international wires enabled with enhanced due diligence. Tier upgrades require CIP re-verification and, for Tier 3, source-of-funds documentation.",
+    "metadata": {"source": "policy/kyc-tiering.pdf", "category": "compliance"}
+  },
+  {
+    "text": "Suspected-fraud escalation: if an account shows three or more velocity-rule breaches within 24 hours OR a single transaction above the account's 99th-percentile baseline, the support agent places a temporary hold and escalates to the Fraud Operations queue within 15 minutes. Do not contact the customer with case specifics until Fraud Ops authorizes.",
+    "metadata": {"source": "runbook/suspected-fraud.pdf", "category": "fraud"}
+  },
+  {
+    "text": "International wire fees: outbound international wires are $45 for retail customers and $15 for Private Client tier. Intermediary-bank fees are passed through and disclosed prior to authorization. Same-day cutoff is 3:00 PM ET for USD-denominated wires; 1:00 PM ET for FX-converted wires.",
+    "metadata": {"source": "disclosures/wire-fees.pdf", "category": "fees"}
+  },
+  {
+    "text": "Goodwill fee-waiver program: agents may waive up to one qualifying fee per rolling 12 months per customer in good standing (no prior chargebacks, no delinquency > 30 days in the past year). Waivers above this threshold require a supervisor override and a documented retention rationale.",
+    "metadata": {"source": "policy/goodwill-waiver.pdf", "category": "service"}
+  }
+]

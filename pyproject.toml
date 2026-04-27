@@ -31,6 +31,8 @@ dependencies = [
     "sse-starlette>=2.1.0",
     # Streaming
     "kafka-python>=2.0.2",
+    # Config
+    "pyyaml>=6.0",
 ]
 
 [project.optional-dependencies]
@@ -60,9 +62,10 @@ testpaths = ["tests"]
 asyncio_mode = "auto"
 markers = [
     "integration: requires ATLAS_URI; skipped by default",
+    "functional: full-stack compose smoke; requires docker + ATLAS_URI; skipped by default",
     "slow: long-running test",
 ]
-addopts = "-m 'not integration' --strict-markers -ra"
+addopts = "-m 'not integration and not functional' --strict-markers -ra"
 
 [tool.ruff]
 line-length = 100

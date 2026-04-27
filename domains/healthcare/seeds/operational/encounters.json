@@ -1,0 +1,7 @@
+[
+  {"_id": "enc_5001", "patient_id": "pt_001", "visit_type": "inpatient",  "department": "Medicine",    "admitted_at": "2026-03-14T09:00:00Z", "discharged_at": "2026-03-18T14:00:00Z", "diagnoses": ["I50.9"], "provider_id": "prov_201"},
+  {"_id": "enc_5002", "patient_id": "pt_001", "visit_type": "inpatient",  "department": "Medicine",    "admitted_at": "2026-04-02T19:00:00Z", "discharged_at": "2026-04-05T12:00:00Z", "diagnoses": ["I50.9"], "provider_id": "prov_201"},
+  {"_id": "enc_5003", "patient_id": "pt_002", "visit_type": "ambulatory", "department": "Cardiology",  "admitted_at": "2026-04-10T10:30:00Z", "discharged_at": "2026-04-10T11:15:00Z", "diagnoses": ["I10"],   "provider_id": "prov_202"},
+  {"_id": "enc_5004", "patient_id": "pt_003", "visit_type": "inpatient",  "department": "Surgery",     "admitted_at": "2026-04-08T07:00:00Z", "discharged_at": "2026-04-13T16:00:00Z", "diagnoses": ["K80.20"],"provider_id": "prov_203"},
+  {"_id": "enc_5005", "patient_id": "pt_004", "visit_type": "ed",         "department": "Emergency",   "admitted_at": "2026-04-18T22:10:00Z", "discharged_at": "2026-04-19T01:45:00Z", "diagnoses": ["R07.9"], "provider_id": "prov_204"}
+]

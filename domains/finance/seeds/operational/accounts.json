@@ -1,0 +1,8 @@
+[
+  {"_id": "acc_1001", "customer_id": "cus_001", "type": "checking", "currency": "USD", "balance":   2450.12, "opened_at": "2023-02-15T00:00:00Z", "status": "active"},
+  {"_id": "acc_1002", "customer_id": "cus_001", "type": "savings",  "currency": "USD", "balance":  18200.00, "opened_at": "2023-02-15T00:00:00Z", "status": "active"},
+  {"_id": "acc_1003", "customer_id": "cus_002", "type": "checking", "currency": "EUR", "balance":   7830.55, "opened_at": "2019-09-01T00:00:00Z", "status": "active"},
+  {"_id": "acc_1004", "customer_id": "cus_002", "type": "credit",   "currency": "EUR", "balance":  -1244.00, "opened_at": "2021-03-04T00:00:00Z", "status": "active"},
+  {"_id": "acc_1005", "customer_id": "cus_003", "type": "checking", "currency": "USD", "balance":    145.00, "opened_at": "2026-01-10T00:00:00Z", "status": "active"},
+  {"_id": "acc_1006", "customer_id": "cus_004", "type": "savings",  "currency": "USD", "balance": 210000.00, "opened_at": "2017-05-23T00:00:00Z", "status": "active"}
+]

@@ -1,8 +1,8 @@
 """Seed loader — idempotently populates the knowledge base, knowledge graph, and operational data.
 
-Reads JSON fixtures from ``src/agentic_ai/domain/seeds/`` and writes to the configured Atlas
-collections. This is industry-swappable: replacing the ``seeds/`` directory adapts the whole
-reference to a new domain without touching persistence code.
+Reads JSON fixtures from the active domain pack's ``seeds/`` directory (resolved via
+``DOMAIN`` + ``DOMAINS_ROOT`` through :mod:`agentic_ai.domain_pack`). Swapping packs
+is a pure environment change — no code edits, no rebuild.
 """
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ from typing import Any
 
 from langchain_core.documents import Document
 
+from ..domain_pack import get_active_pack
 from ..persistence.graph_store import build_graph_store
 from ..persistence.mongo import get_db
 from ..persistence.vector_store import build_vector_store
@@ -21,7 +22,7 @@ log = logging.getLogger(__name__)
 
 
 def _default_seeds_dir() -> Path:
-    return Path(__file__).resolve().parent.parent / "domain" / "seeds"
+    return get_active_pack().seeds_dir
 
 
 def _read_json(path: Path) -> list[dict[str, Any]]:

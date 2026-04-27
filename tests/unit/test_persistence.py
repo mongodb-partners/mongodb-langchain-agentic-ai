@@ -1,4 +1,4 @@
-"""Sub-phase 3: persistence surface smoke tests (unit; no live Atlas)."""
+"""Unit tests: persistence surface smoke tests (no live Atlas)."""
 from __future__ import annotations
 
 from unittest.mock import MagicMock, patch

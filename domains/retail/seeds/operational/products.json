@@ -1,0 +1,8 @@
+[
+  {"_id": "sku_RA100", "name": "Ergonomic Desk Chair",      "price": 349.99, "currency": "USD", "category": "furniture",   "in_stock": true},
+  {"_id": "sku_RA101", "name": "Standing Desk 60-inch",     "price": 599.00, "currency": "USD", "category": "furniture",   "in_stock": true},
+  {"_id": "sku_RB200", "name": "Noise-Cancelling Headphones","price": 279.00, "currency": "USD", "category": "electronics", "in_stock": true},
+  {"_id": "sku_RB201", "name": "Ultrawide Monitor 34-inch", "price": 649.00, "currency": "USD", "category": "electronics", "in_stock": false},
+  {"_id": "sku_RC300", "name": "Wool Running Socks 3-pack", "price":  24.00, "currency": "USD", "category": "apparel",     "in_stock": true},
+  {"_id": "sku_RC301", "name": "Packable Rain Jacket",      "price":  89.50, "currency": "USD", "category": "apparel",     "in_stock": true}
+]

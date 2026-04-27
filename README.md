@@ -6,8 +6,10 @@ LangChain surface, a supervisor-routed LangGraph with four specialist agents, a 
 model layer (AWS Bedrock + Voyage AI), Atlas Stream Processing for real-time ingestion,
 and LangSmith observability / evals / deployment.
 
-Adapt to **any** industry (telco, SCM, finance, healthcare, etc.) by replacing only
-`src/agentic_ai/domain/` no changes to persistence, tools, agents, graph, or interfaces.
+Adapt to **any** industry by flipping the `DOMAIN` environment variable to one of
+five shipped domain packs (`reference`, `healthcare`, `finance`, `telco`, `retail`)
+or by dropping your own pack into `domains/<name>/`. No code edits, no image
+rebuild, no changes to persistence, tools, agents, graph, or interfaces.
 
 ![MongoDB Langchain Agentic AI Architecture](docs/langchain_mongodb_arch.png)
 
@@ -34,6 +36,20 @@ Adapt to **any** industry (telco, SCM, finance, healthcare, etc.) by replacing o
 
 ## Quickstart
 
+### Single-command deploy
+
+```bash
+cp .env.example .env                  # set MONGODB_URI, VOYAGE_API_KEY, AWS creds
+scripts/demo.sh healthcare            # or: reference | finance | telco | retail
+```
+
+`scripts/demo.sh <domain>` brings up the compose stack, waits for `/health`,
+seeds the chosen pack into an isolated database (`agentic_ai_<domain>`), and
+prints the base URL. Re-run with a different `<domain>` to swap packs; no
+rebuild, because `domains/` is bind-mounted into the container.
+
+### Local / development flow
+
 ```bash
 # 1. Install
 uv sync --extra dev
@@ -47,16 +63,19 @@ uv run pytest
 # 4. Create indexes (idempotent; one-shot)
 uv run python -c "from agentic_ai.persistence.indexes import ensure_indexes; ensure_indexes()"
 
-# 5. Seed the knowledge base + knowledge graph + operational collections
-uv run python -m agentic_ai.ingestion.seed
+# 5. Seed the chosen domain pack into Atlas
+DOMAIN=healthcare uv run agentic-ai seed
 
 # 6. Run
-uv run agentic-ai chat --user alice                # CLI REPL
-uv run agentic-ai serve --port 8000                 # FastAPI (SSE streaming /chat)
-uv run langgraph dev                             # LangGraph Studio / Playground
+DOMAIN=healthcare uv run agentic-ai chat --user alice           # CLI REPL
+DOMAIN=healthcare uv run agentic-ai serve --port 8000            # FastAPI (SSE /chat)
+uv run langgraph dev                                             # LangGraph Studio
 
 # 7. Integration suite (requires a running Atlas cluster)
-ATLAS_URI="mongodb+srv://..." uv run pytest -m integration
+ATLAS_URI="mongodb+srv://..." uv run pytest -m integration --domain=healthcare
+
+# 8. Functional suite (compose stack + HTTP smoke)
+ATLAS_URI="mongodb+srv://..." uv run pytest -m functional --domain=healthcare
 ```
 
 ### Streaming demo
@@ -81,18 +100,34 @@ testing, security, and domain-adaptation guides see [docs/README.md](docs/README
 
 ## Adapt to another industry
 
-Replace **only** `src/agentic_ai/domain/`:
+Flip `DOMAIN` to one of the five shipped packs, or add your own under
+`domains/<name>/`:
 
-| File                                | What to change                                                                                                                       |
-| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `domain/prompts.py`                 | Supervisor + agent system prompts in your vocabulary (telco: BSS/OSS, finance: instruments, healthcare: patient-safe phrasing, etc.) |
-| `domain/seeds/knowledge_base.json`  | Industry docs (product manuals, runbooks, regulation summaries)                                                                      |
-| `domain/seeds/knowledge_graph.json` | Entity-relation sentences for your domain                                                                                            |
-| `domain/seeds/operational/*.json`   | Bulk rows to land in operational collections file name becomes the collection name                                                   |
+| Pack | Operational schema | Per-pack architecture diagram |
+| --- | --- | --- |
+| [`reference`](domains/reference/README.md) | orders / customers / products | neutral demo of the stack |
+| [`healthcare`](domains/healthcare/README.md) | patients / encounters / medications | clinical-operations assistant |
+| [`finance`](domains/finance/README.md) | accounts / transactions / customers | retail-banking operations assistant |
+| [`telco`](domains/telco/README.md) | subscribers / tickets / plans | telecom customer-support assistant |
+| [`retail`](domains/retail/README.md) | orders / customers / products | retail operations assistant |
+
+Each pack has:
+
+| File                                 | What it holds                                                                                                                        |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `pack.yaml`                          | Pack metadata: `name`, `description`, `allow_list` (the set of operational collections the data agent may query).                    |
+| `prompts.py`                         | The five system prompts (`SUPERVISOR_PROMPT`, `REASONING_PROMPT`, `DATA_PROMPT`, `SEARCH_PROMPT`, `WRITING_PROMPT`) in domain voice.  |
+| `seeds/knowledge_base.json`          | Industry docs (guidelines, policies, runbooks).                                                                                      |
+| `seeds/knowledge_graph.json`         | Entity-relation sentences for your domain.                                                                                           |
+| `seeds/operational/*.json`           | Bulk rows for each operational collection - file stem becomes collection name and must appear in `pack.yaml:allow_list`.             |
 
 Core code (`persistence/`, `tools/`, `agents/`, `graph.py`, `server/`, `cli.py`,
-`ingestion/`, `streaming/`) is untouched. A CI test (`test_TC_08_050_domain_isolated`)
-actively verifies no industry-specific strings leak into core modules.
+`ingestion/`, `streaming/`) is untouched. The loader in
+`src/agentic_ai/domain_pack.py` resolves the active pack at runtime from the
+`DOMAIN` env var. A CI test (`test_TC_08_050_domain_isolated`) actively verifies
+no industry-specific strings leak into core modules.
+
+See [docs/domain-adaptation.md](docs/domain-adaptation.md) for the full recipe.
 
 ---
 
@@ -135,15 +170,21 @@ Both tools return `[{"text": ..., "metadata": ...}]`.
 
 ## Testing
 
-Two-tier:
+Three-tier:
 
-| Tier        | Command                        | Requires                                       |
-| ----------- | ------------------------------ | ---------------------------------------------- |
-| Unit        | `uv run pytest`                | Nothing; uses `mongomock` + fakes               |
-| Integration | `uv run pytest -m integration` | `ATLAS_URI` env var pointing at a live cluster |
+| Tier        | Command                                              | Requires                                                       |
+| ----------- | ---------------------------------------------------- | -------------------------------------------------------------- |
+| Unit        | `uv run pytest`                                      | Nothing; uses `mongomock` + fakes                              |
+| Integration | `uv run pytest -m integration --domain=<pack>`       | `ATLAS_URI` env var pointing at a live cluster                 |
+| Functional  | `uv run pytest -m functional --domain=<pack>`        | `ATLAS_URI` + `docker compose` on PATH (brings up the stack)    |
 
-Quality gates: `ruff check` and `mypy --strict` gate CI; domain isolation is enforced by a
-dedicated unit test.
+Both the integration and functional tiers accept a repeatable `--domain=<pack>`
+flag and default to sweeping all five shipped packs when omitted. Each run
+isolates writes to `agentic_ai_<pack>` so packs do not collide on a shared
+cluster (override the prefix with `MONGODB_DB_PREFIX=...`).
+
+Quality gates: `ruff check` and `mypy --strict` gate CI; domain isolation and
+per-pack structural invariants are enforced by dedicated unit tests.
 
 ---
 

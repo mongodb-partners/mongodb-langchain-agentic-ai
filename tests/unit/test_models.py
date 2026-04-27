@@ -1,4 +1,4 @@
-"""Sub-phase 2: Shared model layer."""
+"""Unit tests: Shared model layer."""
 from __future__ import annotations
 
 from unittest.mock import MagicMock, patch

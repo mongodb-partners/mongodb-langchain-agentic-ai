@@ -7,8 +7,19 @@ services:
     container_name: agentic_ai
     env_file:
       - .env
+    environment:
+      # Override DOMAIN (default: reference) without rebuilding. The bind mount
+      # below ensures pack content is read from the host, not the image.
+      DOMAIN: ${DOMAIN:-reference}
+      # Allow callers to isolate each domain to its own DB (e.g. agentic_ai_healthcare).
+      MONGODB_DB: ${MONGODB_DB:-agentic_ai}
+      DOMAINS_ROOT: /app/domains
+    volumes:
+      - ./domains:/app/domains:ro
     ports:
-      - "8010:8000"
+      # 8011 (host) avoids the 8010 conflict with the `refarch` container some
+      # operators run in parallel. Override with AGENTIC_AI_PORT if 8011 is busy.
+      - "${AGENTIC_AI_PORT:-8011}:8000"
     healthcheck:
       test: ["CMD-SHELL", "python -c \"import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3).status == 200 else 1)\""]
       interval: 10s

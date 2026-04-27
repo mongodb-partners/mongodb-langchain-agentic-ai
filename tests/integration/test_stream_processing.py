@@ -1,4 +1,4 @@
-"""Atlas Stream Processing end-to-end integration test (sub-phase 9).
+"""Atlas Stream Processing end-to-end integration test.
 
 TC-09-020 proves the full Kafka → Atlas Stream Processing → stream_events →
 knowledge_base flow against live infrastructure. Gated on:

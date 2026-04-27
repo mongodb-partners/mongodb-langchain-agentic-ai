@@ -1,0 +1,14 @@
+[
+  {
+    "text": "Standard return policy applies to unopened merchandise. Electronics restocking fee is 15 percent. Personalized items are not returnable. Final-sale items are not returnable.",
+    "metadata": {"source": "kg/returns"}
+  },
+  {
+    "text": "Percent-off coupons cannot stack with other percent-off coupons. Percent-off coupons can stack with category dollar-off coupons. Loyalty points apply on net total after discounts.",
+    "metadata": {"source": "kg/promotions"}
+  },
+  {
+    "text": "Gold loyalty tier includes free standard shipping. Platinum loyalty tier includes free expedited shipping. Gold tier requires 5000 points per year.",
+    "metadata": {"source": "kg/loyalty"}
+  }
+]

@@ -6,9 +6,20 @@ leak credentials.
 from __future__ import annotations
 
 from functools import lru_cache
+from pathlib import Path
 
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+def _default_domains_root() -> Path:
+    """Repo-relative ``domains/`` resolved from this module's install location.
+
+    When the package is installed editable from ``src/``, walking up from this file
+    lands at the repo root. When installed non-editable into ``site-packages``, the
+    caller should pass ``DOMAINS_ROOT`` explicitly (the container does via an env var).
+    """
+    return Path(__file__).resolve().parents[2] / "domains"
 
 
 class Settings(BaseSettings):
@@ -75,11 +86,25 @@ class Settings(BaseSettings):
     # --- Dev escape hatch ---
     allow_insecure: bool = Field(False, alias="ALLOW_INSECURE")
 
+    # --- Domain pack selection ---
+    domain: str = Field("reference", alias="DOMAIN")
+    domains_root: Path = Field(default_factory=_default_domains_root, alias="DOMAINS_ROOT")
+
     @field_validator("voyage_dimensions")
     @classmethod
     def _positive_dims(cls, v: int) -> int:
         if v <= 0:
             raise ValueError("voyage_dimensions must be positive")
+        return v
+
+    @field_validator("domain")
+    @classmethod
+    def _validate_domain_name(cls, v: str) -> str:
+        if not v or "/" in v or "\\" in v or ".." in v:
+            raise ValueError(
+                f"DOMAIN {v!r} must be a simple identifier; "
+                "path separators and '..' are not allowed"
+            )
         return v
 
     @model_validator(mode="after")

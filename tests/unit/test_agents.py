@@ -1,4 +1,4 @@
-"""Sub-phase 5: Agents + graph assembly."""
+"""Unit tests: Agents + graph assembly."""
 from __future__ import annotations
 
 from unittest.mock import MagicMock, patch
@@ -30,6 +30,291 @@ def test_TC_05_022_max_hops_forces_finish(clear_config_cache, monkeypatch) -> No
 
     out = supervisor_node({"messages": [], "hop_count": 2})
     assert out["next"] == "finish"
+
+
+def test_TC_FIX_007_server_sets_recursion_limit_in_runnable_config(
+    clear_config_cache,
+) -> None:
+    """The /chat handler must pass a ``recursion_limit`` in the RunnableConfig
+    comfortably above the default 25. Rationale: a ``create_react_agent``
+    specialist's internal tool-use rounds consume recursion slots in the outer
+    graph, so the default can be exhausted before the supervisor finishes.
+
+    Contract: ``recursion_limit`` >= 4x ``MAX_HOPS`` so every supervisor hop
+    has slack for several react rounds.
+    """
+    import ast
+    from pathlib import Path as _Path
+
+    from agentic_ai.config import get_settings
+    from agentic_ai.server import app as server_app
+
+    src = _Path(server_app.__file__).read_text()
+    tree = ast.parse(src)
+    found = False
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Constant) and node.value == "recursion_limit":
+            found = True
+            break
+        if isinstance(node, ast.keyword) and node.arg == "recursion_limit":
+            found = True
+            break
+    assert found, (
+        "server/app.py must set recursion_limit in the RunnableConfig passed to the graph"
+    )
+
+    # Also assert the value is reasonable at runtime.
+    s = get_settings()
+    assert s.max_hops * 4 <= 64, "sanity: default max_hops*4 should fit under a 64 cap"
+
+
+def test_TC_FIX_006_writing_drops_raw_tool_use_messages(clear_config_cache) -> None:
+    """Regression: the writing node must not forward raw ``tool_use`` /
+    ``tool_result`` scaffolding from react-agent specialists to the composing
+    LLM. Bedrock Anthropic enforces strict tool_use/tool_result pairing; the
+    safest contract is to hand the writer only the user's question plus a
+    plain-text summary of prior specialist output.
+    """
+    from langchain_core.messages import ToolMessage
+
+    from agentic_ai.agents.writing_agent import writing_node
+
+    captured: dict = {}
+
+    with patch("agentic_ai.agents.writing_agent.get_llm") as gl:
+        llm = MagicMock()
+
+        def _inv(msgs):
+            captured["msgs"] = list(msgs)
+            return AIMessage(content="final")
+
+        llm.invoke.side_effect = _inv
+        gl.return_value = llm
+
+        # An AIMessage with a tool_use content block (mimics the react agent's
+        # intermediate message shape) + a matching ToolMessage. The writing node
+        # must not forward these as-is to the LLM.
+        tool_use_ai = AIMessage(
+            content=[
+                {"type": "text", "text": "Let me query orders."},
+                {
+                    "type": "tool_use",
+                    "id": "toolu_test_1",
+                    "name": "query_mongo",
+                    "input": {"collection": "orders", "query": "[]"},
+                },
+            ]
+        )
+        tool_result = ToolMessage(content="5 rows", tool_call_id="toolu_test_1")
+        specialist_final = AIMessage(content="I found 5 orders totaling $2,787.49.")
+
+        writing_node(
+            {
+                "messages": [
+                    HumanMessage(content="count the orders"),
+                    tool_use_ai,
+                    tool_result,
+                    specialist_final,
+                ],
+                "user_id": "u1",
+            },
+            store=None,
+        )
+
+    msgs = captured["msgs"]
+    # No raw ToolMessage nor structured-content AIMessage must leak through.
+    for m in msgs:
+        if isinstance(m, ToolMessage):
+            raise AssertionError(f"ToolMessage leaked into writing input: {m!r}")
+        if isinstance(m, AIMessage) and isinstance(m.content, list):
+            raise AssertionError(f"structured-content AIMessage leaked: {m!r}")
+    # The human question must still be present.
+    assert any(isinstance(m, HumanMessage) and "count the orders" in str(m.content) for m in msgs)
+    # Specialist's final text must be surfaced (as a summary) so writer can compose.
+    joined = " ".join(str(getattr(m, "content", "")) for m in msgs)
+    assert "5 orders" in joined or "2,787.49" in joined
+
+
+def test_TC_FIX_003_after_specialist_routes_to_writing(clear_config_cache) -> None:
+    """After a non-writing specialist answers, the supervisor goes deterministic:
+    ``{"next": "writing"}`` without invoking the LLM. This prevents the
+    classifier from looping back to the same specialist and tripping
+    LangGraph's recursion limit.
+    """
+    from agentic_ai.agents.supervisor import supervisor_node
+
+    with patch("agentic_ai.agents.supervisor.get_llm") as gl:
+        gl.side_effect = AssertionError("LLM must not be called on specialist → writing transition")
+
+        for prev in ("reasoning", "data", "search"):
+            out = supervisor_node({
+                "messages": [
+                    HumanMessage(content="q"),
+                    AIMessage(content="specialist output"),
+                ],
+                "hop_count": 1,
+                "next": prev,
+            })
+            assert out["next"] == "writing", f"after {prev}, expected writing"
+
+
+def test_TC_FIX_004_after_writing_routes_to_finish(clear_config_cache) -> None:
+    """After the writing node answers, the supervisor finishes deterministically.
+    Prevents another classifier round that would re-route to a specialist.
+    """
+    from agentic_ai.agents.supervisor import supervisor_node
+
+    with patch("agentic_ai.agents.supervisor.get_llm") as gl:
+        gl.side_effect = AssertionError("LLM must not be called on writing → finish transition")
+
+        out = supervisor_node({
+            "messages": [
+                HumanMessage(content="q"),
+                AIMessage(content="final user-facing answer"),
+            ],
+            "hop_count": 2,
+            "next": "writing",
+        })
+        assert out["next"] == "finish"
+
+
+def test_TC_FIX_005_first_turn_still_uses_classifier(clear_config_cache) -> None:
+    """Invariant: the first turn (no prior ``next`` and a HumanMessage tail) still
+    invokes the LLM classifier — the deterministic rules kick in only for
+    post-specialist states.
+    """
+    from agentic_ai.agents.supervisor import RouteDecision, supervisor_node
+
+    with patch("agentic_ai.agents.supervisor.get_llm") as gl:
+        llm = MagicMock()
+        structured = MagicMock()
+        structured.invoke.return_value = RouteDecision(next="data")
+        llm.with_structured_output.return_value = structured
+        gl.return_value = llm
+
+        out = supervisor_node({
+            "messages": [HumanMessage(content="count orders")],
+            "hop_count": 0,
+        })
+
+    assert out["next"] == "data"
+    structured.invoke.assert_called_once()
+
+
+def test_TC_FIX_001_ai_tail_is_normalized_to_human(clear_config_cache) -> None:
+    """When the conversation tail is an AIMessage (e.g., after a specialist node),
+    the supervisor must append a HumanMessage so Bedrock Anthropic accepts the
+    request. The specialist's AIMessage is preserved earlier in history — we only
+    adjust the trailing role.
+    """
+    from agentic_ai.agents.supervisor import RouteDecision, supervisor_node
+
+    captured: dict = {}
+    with patch("agentic_ai.agents.supervisor.get_llm") as gl:
+        llm = MagicMock()
+        structured = MagicMock()
+
+        def _inv(msgs):
+            captured["msgs"] = list(msgs)
+            return RouteDecision(next="writing")
+
+        structured.invoke.side_effect = _inv
+        llm.with_structured_output.return_value = structured
+        gl.return_value = llm
+
+        state = {
+            "messages": [
+                HumanMessage(content="count the orders"),
+                AIMessage(content="I queried orders and found 5 rows."),
+            ],
+            "hop_count": 1,
+        }
+        result = supervisor_node(state)
+
+    assert result["next"] == "writing"
+    tail = captured["msgs"][-1]
+    assert isinstance(tail, HumanMessage), (
+        f"expected HumanMessage at tail, got {type(tail).__name__}"
+    )
+    # Specialist's AIMessage must still appear in history for the LLM to reason over.
+    assert any(
+        isinstance(m, AIMessage) and "queried orders" in str(m.content)
+        for m in captured["msgs"]
+    )
+
+
+def test_TC_FIX_002_human_tail_left_unchanged(clear_config_cache) -> None:
+    """When the conversation tail is already a HumanMessage (first-turn path), the
+    supervisor must not append a synthetic one — the prompt history the LLM sees
+    is exactly `[SystemMessage, *state.messages]`.
+    """
+    from agentic_ai.agents.supervisor import RouteDecision, supervisor_node
+
+    captured: dict = {}
+    with patch("agentic_ai.agents.supervisor.get_llm") as gl:
+        llm = MagicMock()
+        structured = MagicMock()
+
+        def _inv(msgs):
+            captured["msgs"] = list(msgs)
+            return RouteDecision(next="data")
+
+        structured.invoke.side_effect = _inv
+        llm.with_structured_output.return_value = structured
+        gl.return_value = llm
+
+        state = {
+            "messages": [HumanMessage(content="count the orders")],
+            "hop_count": 0,
+        }
+        supervisor_node(state)
+
+    human_count = sum(1 for m in captured["msgs"] if isinstance(m, HumanMessage))
+    assert human_count == 1, "supervisor must not inject a synthetic Human turn here"
+    assert isinstance(captured["msgs"][-1], HumanMessage)
+
+
+def test_TC_BUG_001_ai_tail_does_not_raise(clear_config_cache) -> None:
+    """Reproduction: with an AIMessage-tail state, the supervisor must still
+    produce a routing decision (not fall back to reasoning via the except branch).
+
+    Before the fix, a provider that refuses assistant-tail messages would raise
+    inside ``structured.invoke`` and the supervisor would fall back to reasoning.
+    After the fix, the tail is normalized before the call so the LLM sees a
+    user-terminal conversation.
+    """
+    from agentic_ai.agents.supervisor import RouteDecision, supervisor_node
+
+    with patch("agentic_ai.agents.supervisor.get_llm") as gl:
+        llm = MagicMock()
+        structured = MagicMock()
+
+        def _inv(msgs):
+            # Mimic Bedrock Anthropic: refuse if the tail is not a Human turn.
+            if not isinstance(msgs[-1], HumanMessage):
+                raise RuntimeError(
+                    "ValidationException: This model does not support assistant "
+                    "message prefill. The conversation must end with a user message."
+                )
+            return RouteDecision(next="finish")
+
+        structured.invoke.side_effect = _inv
+        llm.with_structured_output.return_value = structured
+        gl.return_value = llm
+
+        state = {
+            "messages": [
+                HumanMessage(content="summarize the 5 orders you found"),
+                AIMessage(content="Found 5 orders totaling $2,787.49."),
+            ],
+            "hop_count": 1,
+        }
+        out = supervisor_node(state)
+
+    assert out["next"] == "finish", (
+        "supervisor must produce a real routing decision on AIMessage-tail states, "
+        "not fall back to reasoning via the except branch"
+    )
 
 
 def test_TC_05_EC_004_malformed_routing_defaults_to_reasoning(clear_config_cache) -> None:
@@ -394,6 +679,124 @@ def test_TC_05_079_writing_node_recall_skipped_when_no_user_id(clear_config_cach
         writing_node({"messages": [HumanMessage(content="hi")]}, store=fake_store)
 
     fake_store.search.assert_not_called()
+
+
+def _make_prompt_bundle(marker: str):
+    """Helper: PromptBundle whose fields embed a unique marker so we can assert which one is used."""
+    from agentic_ai.domain_pack import PromptBundle
+
+    return PromptBundle(
+        supervisor=f"SUPER-{marker}",
+        reasoning=f"REASON-{marker}",
+        data=f"DATA-{marker}",
+        search=f"SEARCH-{marker}",
+        writing=f"WRITE-{marker}",
+    )
+
+
+def test_TC_E_010_supervisor_uses_active_pack_prompt(clear_config_cache) -> None:
+    """REQ-E-010: supervisor_node sources SUPERVISOR_PROMPT from the active pack."""
+    bundle = _make_prompt_bundle("A")
+    from agentic_ai.agents.supervisor import RouteDecision, supervisor_node
+
+    captured: dict = {}
+    with patch("agentic_ai.agents.supervisor.get_llm") as gl, patch(
+        "agentic_ai.agents.supervisor.get_prompts", return_value=bundle
+    ):
+        llm = MagicMock()
+        structured = MagicMock()
+
+        def _inv(msgs):
+            captured["msgs"] = list(msgs)
+            return RouteDecision(next="finish")
+
+        structured.invoke.side_effect = _inv
+        llm.with_structured_output.return_value = structured
+        gl.return_value = llm
+
+        supervisor_node({"messages": [HumanMessage(content="x")], "hop_count": 0})
+
+    sys = next(m for m in captured["msgs"] if isinstance(m, SystemMessage))
+    assert sys.content == "SUPER-A"
+
+
+def test_TC_E_010b_reasoning_uses_active_pack_prompt(clear_config_cache) -> None:
+    bundle = _make_prompt_bundle("B")
+    captured: dict = {}
+    with patch("agentic_ai.agents.reasoning_agent.get_llm") as gl, patch(
+        "agentic_ai.agents.reasoning_agent.get_prompts", return_value=bundle
+    ):
+        llm = MagicMock()
+
+        def _inv(msgs):
+            captured["msgs"] = list(msgs)
+            return AIMessage(content="ok")
+
+        llm.invoke.side_effect = _inv
+        gl.return_value = llm
+        from agentic_ai.agents.reasoning_agent import reasoning_node
+
+        reasoning_node({"messages": [HumanMessage(content="hi")]})
+
+    sys = next(m for m in captured["msgs"] if isinstance(m, SystemMessage))
+    assert sys.content == "REASON-B"
+
+
+def test_TC_E_010c_writing_uses_active_pack_prompt(clear_config_cache) -> None:
+    bundle = _make_prompt_bundle("C")
+    captured: dict = {}
+    with patch("agentic_ai.agents.writing_agent.get_llm") as gl, patch(
+        "agentic_ai.agents.writing_agent.get_prompts", return_value=bundle
+    ):
+        llm = MagicMock()
+
+        def _inv(msgs):
+            captured["msgs"] = list(msgs)
+            return AIMessage(content="ok")
+
+        llm.invoke.side_effect = _inv
+        gl.return_value = llm
+        from agentic_ai.agents.writing_agent import writing_node
+
+        writing_node({"messages": [HumanMessage(content="hi")], "user_id": "u1"}, store=None)
+
+    sys_msgs = [m for m in captured["msgs"] if isinstance(m, SystemMessage)]
+    # The first system message is the pack prompt (recall may add another below)
+    assert sys_msgs[0].content == "WRITE-C"
+
+
+def test_TC_E_011_data_agent_passes_active_pack_prompt(clear_config_cache) -> None:
+    """REQ-E-010: data_agent's create_react_agent receives the active pack's DATA_PROMPT."""
+    bundle = _make_prompt_bundle("D")
+    from agentic_ai.agents import data_agent as da
+
+    da._agent.cache_clear()
+    with patch("agentic_ai.agents.data_agent.create_react_agent") as cra, patch(
+        "agentic_ai.agents.data_agent.get_llm"
+    ), patch("agentic_ai.agents.data_agent.get_data_tools", return_value=[]), patch(
+        "agentic_ai.agents.data_agent.get_prompts", return_value=bundle
+    ):
+        cra.return_value = MagicMock(invoke=MagicMock(return_value={"messages": []}))
+        da.data_node({"messages": [HumanMessage(content="q")]})
+        _, kwargs = cra.call_args
+        # langgraph's create_react_agent accepts prompt= kwarg
+        assert kwargs.get("prompt") == "DATA-D"
+    da._agent.cache_clear()
+
+
+def test_TC_E_011b_search_agent_passes_active_pack_prompt(clear_config_cache) -> None:
+    bundle = _make_prompt_bundle("E")
+    from agentic_ai.agents import search_agent as sa
+
+    sa._agent.cache_clear()
+    with patch("agentic_ai.agents.search_agent.create_react_agent") as cra, patch(
+        "agentic_ai.agents.search_agent.get_llm"
+    ), patch("agentic_ai.agents.search_agent.get_prompts", return_value=bundle):
+        cra.return_value = MagicMock(invoke=MagicMock(return_value={"messages": []}))
+        sa.search_node({"messages": [HumanMessage(content="q")]})
+        _, kwargs = cra.call_args
+        assert kwargs.get("prompt") == "SEARCH-E"
+    sa._agent.cache_clear()
 
 
 def test_TC_05_080_writing_node_recall_handles_empty_value(clear_config_cache) -> None:

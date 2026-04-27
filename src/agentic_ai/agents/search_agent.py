@@ -5,7 +5,7 @@ from functools import lru_cache
 
 from langgraph.prebuilt import create_react_agent
 
-from ..domain.prompts import SEARCH_PROMPT
+from ..domain_pack import get_prompts
 from ..models import get_llm
 from ..tools.knowledge_base_search import (
     knowledge_base_hybrid_search,
@@ -24,7 +24,7 @@ def _agent():  # type: ignore[no-untyped-def]
             knowledge_base_hybrid_search,
             knowledge_graph_search,
         ],
-        prompt=SEARCH_PROMPT,
+        prompt=get_prompts().search,
     )
 
 

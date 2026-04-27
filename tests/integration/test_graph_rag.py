@@ -1,16 +1,16 @@
-"""Graph-RAG end-to-end integration test (sub-phase 9) — gated on ATLAS_URI.
+"""Graph-RAG end-to-end integration test, gated on ATLAS_URI.
 
-TC-09-010 proves the full knowledge-graph surface:
-  1. seed the KG from ``src/agentic_ai/domain/seeds/knowledge_graph.json``
+TC-09-010 proves the full knowledge-graph surface for the reference pack:
+  1. seed the KG from the active pack's ``seeds/knowledge_graph.json``
+     (``domains/<DOMAIN>/seeds/knowledge_graph.json``; defaults to reference)
   2. invoke the compiled ``build_graph()`` with a question whose answer depends
      on seeded entity relationships
   3. observe that the Search agent invoked the ``knowledge_graph_search`` tool
      during the run (via ``graph.stream(stream_mode="updates")``)
   4. assert the final ``AIMessage`` references at least one seeded entity
 
-The question is tuned to trigger the Search agent (naming the knowledge graph
-and multiple entities). If the supervisor routes elsewhere, the test reports a
-clear diagnostic rather than a silent pass.
+The question + entity set below is tuned to the reference pack. Per-domain
+seeding + vector-search coverage lives in ``test_per_domain_seed_and_search.py``.
 """
 from __future__ import annotations
 

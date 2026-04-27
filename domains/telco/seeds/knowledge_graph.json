@@ -1,0 +1,14 @@
+[
+  {
+    "text": "Go Unlimited Basic includes 50 GB high-speed data. Go Unlimited Premium includes 100 GB high-speed data. Go Unlimited Premium includes mobile hotspot. Go Unlimited Premium includes international roaming.",
+    "metadata": {"source": "kg/plans"}
+  },
+  {
+    "text": "Firmware 3.4.1 has the ghost-call bug on Device X. Firmware 3.4.2 fixes the ghost-call bug. The ghost-call bug is worked around by toggling airplane mode.",
+    "metadata": {"source": "kg/known-issues"}
+  },
+  {
+    "text": "Port-out requests require a PAC code. Outstanding device-installment plans block port-outs. SLA credits require a credit-review ticket.",
+    "metadata": {"source": "kg/account-ops"}
+  }
+]

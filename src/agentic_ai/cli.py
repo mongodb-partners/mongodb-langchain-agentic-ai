@@ -21,6 +21,7 @@ from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.runnables import RunnableConfig
 from pymongo.errors import PyMongoError
 
+from .config import get_settings
 from .graph import build_graph
 from .persistence.chat_history import build_chat_history
 
@@ -31,7 +32,8 @@ def _run_chat(args: argparse.Namespace) -> int:
     graph = build_graph()
     history = build_chat_history(args.thread)
     config: RunnableConfig = {
-        "configurable": {"thread_id": args.thread, "user_id": args.user}
+        "configurable": {"thread_id": args.thread, "user_id": args.user},
+        "recursion_limit": max(4 * get_settings().max_hops, 50),
     }
 
     def invoke(message: str) -> str:

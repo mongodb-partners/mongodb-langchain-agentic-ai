@@ -1,4 +1,4 @@
-# RBAC example — production-ready least-privilege setup
+# RBAC example - production-ready least-privilege setup
 
 The reference ships with a single connection string for simplicity. Real deployments SHOULD
 split privileges by role so the runtime can't exfiltrate or destroy data beyond its scope.
@@ -7,7 +7,7 @@ split privileges by role so the runtime can't exfiltrate or destroy data beyond 
 
 Create these in Atlas → Database Access → Custom Roles, or via `atlas` CLI:
 
-### 1. `agentic_ai_app` — runtime read/write (graph, checkpointer, memory, cache, chat history)
+### 1. `agentic_ai_app` - runtime read/write (graph, checkpointer, memory, cache, chat history)
 
 ```json
 {
@@ -25,7 +25,7 @@ Create these in Atlas → Database Access → Custom Roles, or via `atlas` CLI:
 
 Note: no `DROP_COLLECTION`, no `CREATE_INDEX`, no `REMOVE` on operational collections.
 
-### 2. `agentic_ai_dataagent` — read-only on operational collections
+### 2. `agentic_ai_dataagent` - read-only on operational collections
 
 ```json
 {
@@ -44,7 +44,7 @@ Swap `MONGODB_URI` for the data tool to a dedicated user bearing only this role.
 with the code-side `database_toolkit.enforce_safety()` guard, this provides defense-in-depth
 against prompt-injection-driven destructive ops.
 
-### 3. `agentic_ai_ingest` — seed + stream worker
+### 3. `agentic_ai_ingest` - seed + stream worker
 
 ```json
 {
@@ -59,7 +59,7 @@ against prompt-injection-driven destructive ops.
 }
 ```
 
-### 4. `agentic_ai_admin` — DDL: index creation (only used by `ensure_indexes()`)
+### 4. `agentic_ai_admin` - DDL: index creation (only used by `ensure_indexes()`)
 
 ```json
 {
@@ -89,7 +89,7 @@ LangSmith supports Admin / Developer / Viewer. Recommended assignment:
 | Viewer | product/QA/ops | read-only traces + eval results |
 
 API keys should be generated per environment (dev/staging/prod) and fed via the
-`LANGSMITH_API_KEY` environment variable — never checked into source.
+`LANGSMITH_API_KEY` environment variable - never checked into source.
 
 ## Voyage AI
 
