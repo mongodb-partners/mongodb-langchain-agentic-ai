@@ -6,7 +6,7 @@ LangChain surface, a supervisor-routed LangGraph with four specialist agents, a 
 model layer (AWS Bedrock + Voyage AI), Atlas Stream Processing for real-time ingestion,
 and LangSmith observability / evals / deployment.
 
-Adapt to **any** industry (telco, logistics, finance, healthcare, etc.) by replacing only
+Adapt to **any** industry (telco, SCM, finance, healthcare, etc.) by replacing only
 `src/agentic_ai/domain/` no changes to persistence, tools, agents, graph, or interfaces.
 
 ![MongoDB Langchain Agentic AI Architecture](docs/langchain_mongodb_arch.png)
