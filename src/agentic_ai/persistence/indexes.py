@@ -51,13 +51,17 @@ def _safe_create_search_index(
         raise
 
 
-def ensure_indexes() -> None:
+def ensure_indexes(db_name: str | None = None) -> None:
     """Create all Atlas Vector Search / text Search indexes the reference needs.
+
+    ``db_name`` defaults to ``None`` (env-driven ``Settings.mongodb_db``).
+    Pass an explicit name to target a per-domain database (e.g.
+    ``agentic_ai_finance``).
 
     Idempotent; safe to call at every startup.
     """
     s = get_settings()
-    db = get_db()
+    db = get_db(db_name)
 
     # Knowledge base — vector + text
     kb = _ensure_collection(db, s.knowledge_base_collection)
@@ -131,3 +135,23 @@ def ensure_indexes() -> None:
     events = db[s.stream_events_collection]
     with contextlib.suppress(OperationFailure):
         events.create_index([("ts", 1)], expireAfterSeconds=60 * 60 * 24 * 30, name="ts_ttl_idx")
+
+
+def ensure_all_domain_indexes() -> None:
+    """Run :func:`ensure_indexes` for every loadable domain pack.
+
+    Iterates :func:`~agentic_ai.domain_pack.list_available` and calls
+    ``ensure_indexes(db_name=db_for(domain))`` for each, so a multi-domain
+    deployment has all Vector Search / $search indexes ready at startup.
+
+    Only per-domain databases are created (e.g. ``agentic_ai_healthcare``).
+    The bare default database is never touched — it is not used by the web
+    server or by ``seed --all``.
+    """
+    from ..domain_pack import db_for, list_available
+
+    for pack in list_available():
+        domain = pack["name"]
+        name = db_for(domain)
+        log.info("ensuring indexes for domain=%s db=%s", domain, name)
+        ensure_indexes(db_name=name)

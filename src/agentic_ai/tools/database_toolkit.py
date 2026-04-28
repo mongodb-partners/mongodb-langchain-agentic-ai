@@ -31,6 +31,10 @@ KEYWORD_PATTERNS = re.compile(r"\b(drop|deleteMany|deleteOne|updateMany|updateOn
 
 DEFAULT_PIPELINE_LIMIT = 1000
 
+# Regex to extract the collection name from a ``db.<collection>.aggregate(...)`` query string —
+# the format produced by langchain-mongodb's ``mongodb_query`` tool.
+_COLLECTION_FROM_QUERY_RE = re.compile(r"^db\.(\w+)\.")
+
 
 class QueryRefusedError(RuntimeError):
     """Raised when a tool-generated query violates safety policy."""
@@ -46,6 +50,44 @@ def _looks_destructive(pipeline_text: str) -> str | None:
 
 def _has_explicit_limit(pipeline_text: str) -> bool:
     return "$limit" in pipeline_text
+
+
+def _extract_collections(tool_name: str, args: tuple[Any, ...], kwargs: dict[str, Any]) -> list[str]:
+    """Derive the target collection name(s) from the tool invocation.
+
+    The ``langchain-mongodb`` toolkit exposes four tools, each with a different
+    parameter layout:
+
+    * ``mongodb_query`` / ``mongodb_query_checker`` — a single ``query`` param
+      formatted as ``db.<collection>.aggregate([...])``.
+    * ``mongodb_schema`` — a ``collection_names`` kwarg (comma-separated string).
+    * ``mongodb_list_collections`` — no collection param; returns empty.
+    * Legacy / test paths may still pass ``collection`` as a kwarg.
+    """
+    # 1) Legacy explicit kwarg (test compatibility).
+    coll = kwargs.get("collection")
+    if coll:
+        return [coll]
+
+    # 2) ``mongodb_schema`` passes comma-separated collection names.
+    if tool_name == "mongodb_schema":
+        names_str = kwargs.get("collection_names", "")
+        if names_str:
+            return [n.strip() for n in names_str.split(",") if n.strip()]
+        return []
+
+    # 3) ``mongodb_list_collections`` has no collection target — pass through.
+    if tool_name == "mongodb_list_collections":
+        return []
+
+    # 4) Extract from ``db.<coll>.aggregate(...)`` query string.
+    query_str = kwargs.get("query") or kwargs.get("pipeline") or (args[0] if args else "")
+    if isinstance(query_str, str):
+        m = _COLLECTION_FROM_QUERY_RE.match(query_str.strip())
+        if m:
+            return [m.group(1)]
+
+    return []
 
 
 def enforce_safety(
@@ -156,14 +198,34 @@ class _SafeToolWrapper(BaseTool):
         super().__init__(**init_kwargs)
 
     def _run(self, *args: Any, **kwargs: Any) -> Any:
-        # For the query tool, kwargs include 'query' (pipeline JSON) and possibly 'collection'.
+        # --- collection allow-list enforcement ---
+        collections = _extract_collections(self.inner.name, args, kwargs)
+        for coll in collections:
+            if coll.startswith("_"):
+                return (
+                    f"QUERY REFUSED: refusing query on internal collection "
+                    f"'{coll}' (underscore-prefixed)"
+                )
+            if len(self.allow_list) == 0:
+                return (
+                    "QUERY REFUSED: no collections are allowed: "
+                    "active domain pack's allow-list is empty"
+                )
+            if coll not in self.allow_list:
+                return (
+                    f"QUERY REFUSED: refusing query on disallowed collection "
+                    f"'{coll}'; allow-list: {sorted(self.allow_list)}"
+                )
+
+        # --- pipeline safety (destructive-op refusal + implicit $limit) ---
         pipeline_text = (
             kwargs.get("query")
             or kwargs.get("pipeline")
             or (args[0] if args else "")
         )
-        collection = kwargs.get("collection", "")
         if isinstance(pipeline_text, str) and pipeline_text:
+            # Use the first extracted collection (or empty string for legacy enforce_safety path).
+            collection = collections[0] if collections else ""
             try:
                 pipeline_text = enforce_safety(collection, pipeline_text, self.allow_list)
             except QueryRefusedError as exc:

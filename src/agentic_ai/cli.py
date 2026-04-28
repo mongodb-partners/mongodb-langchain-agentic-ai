@@ -29,11 +29,21 @@ log = logging.getLogger(__name__)
 
 
 def _run_chat(args: argparse.Namespace) -> int:
-    graph = build_graph()
-    history = build_chat_history(args.thread)
+    from .domain_pack import db_for
+
+    s = get_settings()
+    domain = s.domain
+    db_name = db_for(domain)
+    graph = build_graph(domain=domain)
+    history = build_chat_history(args.thread, db_name=db_name)
     config: RunnableConfig = {
-        "configurable": {"thread_id": args.thread, "user_id": args.user},
-        "recursion_limit": max(4 * get_settings().max_hops, 50),
+        "configurable": {
+            "thread_id": args.thread,
+            "user_id": args.user,
+            "domain": domain,
+            "db_name": db_name,
+        },
+        "recursion_limit": max(4 * s.max_hops, 50),
     }
 
     def invoke(message: str) -> str:
@@ -76,30 +86,38 @@ def _run_chat(args: argparse.Namespace) -> int:
         print(invoke(line))
 
 
-def _run_seed(_: argparse.Namespace) -> int:
+def _run_seed(args: argparse.Namespace) -> int:
     # DDL before DML: ensure_indexes() creates the Atlas Vector Search and
     # $search indexes on knowledge_base (and the semantic cache / long-term
     # memory indexes) before the seeder writes embedded documents. Without
     # this, a freshly-seeded per-domain database would contain vectors with
     # no index to retrieve them. The call is idempotent — safe to re-run.
-    from .ingestion.seed import seed_all
-    from .persistence.indexes import ensure_indexes
+    if getattr(args, "all", False):
+        from .ingestion.seed import seed_all_domains
 
-    ensure_indexes()
-    print(seed_all())
+        print(seed_all_domains())
+    else:
+        from .domain_pack import db_for
+        from .ingestion.seed import seed_all
+        from .persistence.indexes import ensure_indexes
+
+        domain = get_settings().domain
+        ensure_indexes(db_name=db_for(domain))
+        print(seed_all())
     return 0
 
 
 def _run_serve(args: argparse.Namespace) -> int:
     import uvicorn
 
-    from .persistence.indexes import ensure_indexes
+    from .persistence.indexes import ensure_all_domain_indexes
 
     # Cold-start safety: the first /chat request will query the knowledge base
     # vector index, the semantic cache index, and the long-term memory index.
     # If the operator has never run `seed` against this database, those indexes
-    # do not exist yet. ensure_indexes() is idempotent, so re-boots are cheap.
-    ensure_indexes()
+    # do not exist yet. ensure_all_domain_indexes() covers every configured
+    # domain pack plus the default database, and is idempotent.
+    ensure_all_domain_indexes()
     uvicorn.run(
         "agentic_ai.server.app:get_asgi_app",
         host=args.host,
@@ -121,6 +139,12 @@ def build_parser() -> argparse.ArgumentParser:
     chat.set_defaults(func=_run_chat)
 
     seed = sub.add_parser("seed", help="load domain seeds into Atlas")
+    seed.add_argument(
+        "--all",
+        action="store_true",
+        default=False,
+        help="seed every available domain pack (iterates DOMAINS_ROOT)",
+    )
     seed.set_defaults(func=_run_seed)
 
     serve = sub.add_parser("serve", help="boot the FastAPI app")

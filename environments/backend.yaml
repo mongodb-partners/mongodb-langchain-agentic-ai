@@ -1,0 +1,31 @@
+# Agentic AI - Python FastAPI backend (LangGraph supervisor + agents)
+
+envSecrets:
+    MONGODB_URI: langchain-agentic-ai-secrets
+    VOYAGE_API_KEY: langchain-agentic-ai-secrets
+    AWS_ACCESS_KEY_ID: langchain-agentic-ai-secrets
+    AWS_SECRET_ACCESS_KEY: langchain-agentic-ai-secrets
+    LANGSMITH_API_KEY: langchain-agentic-ai-secrets
+
+env:
+    MONGODB_DB: agentic_ai
+    DOMAIN: reference
+    DOMAINS_ROOT: /app/domains
+    VOYAGE_BASE_URL: https://ai.mongodb.com/v1
+    LLM_PROVIDER: bedrock
+    LLM_MODEL: global.anthropic.claude-sonnet-4-6
+    AWS_DEFAULT_REGION: us-east-1
+    VOYAGE_DOCUMENT_MODEL: voyage-4
+    VOYAGE_QUERY_MODEL: voyage-4-lite
+    VOYAGE_DIMENSIONS: "1024"
+    VOYAGE_RERANK_MODEL: rerank-2.5
+    LANGSMITH_TRACING: "true"
+    LANGSMITH_PROJECT: agentic_ai
+    SEMANTIC_CACHE_THRESHOLD: "0.9"
+    MAX_HOPS: "20"
+    APP_ENV: staging
+    PYTHONUNBUFFERED: "1"
+    FRONTEND_ORIGIN: https://langchain-agentic-ai.maap.staging.corp.mongodb.com
+    ALLOWED_ORIGINS: >-
+        https://langchain-agentic-ai.maap.staging.corp.mongodb.com,
+        https://langchain-agentic-ai-api.maap.staging.corp.mongodb.com

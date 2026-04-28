@@ -129,7 +129,7 @@ rebuild.
 
 ### `MONGODB_DB_PREFIX` (test tooling only)
 
-Used by `scripts/demo.sh`, the per-domain integration tests, and the
+Used by `scripts/deploy.sh`, the per-domain integration tests, and the
 functional tier to map `DOMAIN` to an isolated database. Not read by
 runtime code. Defaults to `agentic_ai`, producing `agentic_ai_healthcare`,
 `agentic_ai_finance`, etc.

@@ -57,10 +57,11 @@ def test_TC_08_010_resume_from_checkpoint(atlas_uri: str, thread_id: str) -> Non
     from agentic_ai.graph import build_graph
     from agentic_ai.persistence.indexes import ensure_indexes
 
-    ensure_indexes()
+    domain = config.get_settings().domain
+    ensure_indexes(db_name=config.get_settings().mongodb_db)
 
-    graph = build_graph()
-    cfg = {"configurable": {"thread_id": thread_id, "user_id": "e2e-user"}}
+    graph = build_graph(domain)
+    cfg = {"configurable": {"thread_id": thread_id, "user_id": "e2e-user", "domain": domain}}
     graph.invoke(
         {"messages": [HumanMessage(content="Remember: my favorite color is teal.")], "hop_count": 0,
          "user_id": "e2e-user"},
@@ -135,8 +136,9 @@ def test_TC_08_030_langsmith_trace_emitted(
     db = atlas_client[config.get_settings().mongodb_db]
     db[config.get_settings().llm_cache_collection].delete_many({})
 
-    graph = build_graph()
-    cfg = {"configurable": {"thread_id": thread_id, "user_id": "e2e-trace"}}
+    domain = config.get_settings().domain
+    graph = build_graph(domain)
+    cfg = {"configurable": {"thread_id": thread_id, "user_id": "e2e-trace", "domain": domain}}
     result = graph.invoke(
         {"messages": [HumanMessage(content="What is 2+2?")], "hop_count": 0, "user_id": "e2e-trace"},
         config=cfg,

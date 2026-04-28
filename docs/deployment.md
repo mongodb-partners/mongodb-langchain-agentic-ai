@@ -1,205 +1,257 @@
 # Deployment
 
-The reference ships three deployment surfaces: a `scripts/demo.sh <domain>`
-one-command launcher, a production-ready Docker image for the FastAPI app,
-and a `docker-compose` harness for the streaming demo. This guide covers all
-three, plus the one-shot Atlas bootstrap.
+The reference ships a single deploy script (`scripts/deploy.sh`) that covers
+Docker Compose, multi-domain, and Kanopy deployments. A separate Drone CI
+pipeline automates Kanopy builds and rollouts on every push to `main`.
 
-## Single-command demo
+## Quick start
 
 ```bash
-scripts/demo.sh healthcare   # or: reference | finance | telco | retail | <your-pack>
+# Single domain (Docker Compose)
+scripts/deploy.sh healthcare
+
+# All five domains at once
+scripts/deploy.sh --all
+
+# Deploy to Kanopy staging (git push + Drone CI)
+scripts/deploy.sh --kanopy
+
+# Tear down
+scripts/deploy.sh --down
 ```
 
-`scripts/demo.sh` wraps the full deploy sequence:
+Every mode performs preflight checks (`.env` exists, required keys are set,
+Docker is available), builds fresh images, waits for a passing health check,
+creates Atlas indexes, and seeds the knowledge base, knowledge graph, and
+operational data. If anything fails mid-flight, the script tears down the
+stack and prints a troubleshooting guide.
 
-1. Validate the `<domain>` argument (rejects path separators / `..`, confirms
-   the pack exists under `domains/`).
-2. Export `DOMAIN=<domain>` and `MONGODB_DB=${MONGODB_DB_PREFIX:-agentic_ai}_<domain>`
-   so each pack maps to an isolated database.
-3. `docker compose up -d` (the compose file bind-mounts `./domains` into the
-   container, so no rebuild is needed when switching packs).
-4. Poll `GET /health` every 2 s until it returns 200 (120 s timeout).
-5. `docker compose exec agentic_ai agentic-ai seed` - loads the pack's
-   knowledge base, knowledge graph, and operational seeds into the isolated DB.
-6. Print the base URL for `/chat`.
+## Prerequisites
 
-Env overrides:
+- Docker with Compose v2 (`docker compose` or `docker-compose`)
+- A `.env` file with at minimum `MONGODB_URI` and `VOYAGE_API_KEY`
+  (copy from `.env.example`)
+- For Kanopy: `git`, `gh` CLI, and `kubectl` with a valid staging kubeconfig
+
+## Deploy modes
+
+### Single domain (Docker)
+
+```bash
+scripts/deploy.sh healthcare
+```
+
+This runs the full sequence:
+
+1. **Preflight** - validates `.env`, Docker, curl
+2. **Build** - `docker compose build` (skip with `NO_BUILD=1`)
+3. **Start** - `docker compose up -d` with `DOMAIN=healthcare` and
+   `MONGODB_DB=agentic_ai_healthcare`
+4. **Health gate** - polls `GET /health` every 2 s (180 s timeout)
+5. **Seed** - `agentic-ai seed` inside the container (creates Atlas indexes
+   then loads KB, KG, and operational data)
+6. **Summary** - prints the backend, frontend, and chat API URLs
+
+If the health check or seed fails, the stack is torn down automatically.
+
+### All domains (Docker)
+
+```bash
+scripts/deploy.sh --all
+```
+
+Same sequence, but:
+
+- The backend starts in multi-domain mode (no pinned `DOMAIN`; the web UI
+  picks the active pack via the `X-Domain` header)
+- Seeding uses `agentic-ai seed --all`, which iterates every pack under
+  `domains/`, creates indexes in each per-domain database
+  (`agentic_ai_finance`, `agentic_ai_healthcare`, ...), and loads all seeds
+- The frontend sidebar lets users switch between domains
+
+### Kanopy (MongoDB internal)
+
+```bash
+# Build + deploy (triggers Drone CI)
+scripts/deploy.sh --kanopy
+
+# Build + deploy + seed a specific domain
+scripts/deploy.sh --kanopy healthcare
+```
+
+The Kanopy path:
+
+1. Verifies you are on `main` with no uncommitted changes
+2. `git push origin main` - triggers the Drone pipeline
+3. Monitors GitHub Actions CI until it passes (or fails)
+4. Prints the staging URLs and a `kubectl exec` command to seed
+
+The Drone pipeline (`.drone.yml`) runs four steps:
+
+| Step | What it does |
+|------|-------------|
+| `publish-backend` | Kaniko ECR build of `Dockerfile` |
+| `publish-frontend` | Kaniko ECR build of `frontend/Dockerfile.k8s` |
+| `deploy-backend-staging` | Helm upgrade `langchain-agentic-ai-backend` |
+| `deploy-frontend-staging` | Helm upgrade `langchain-agentic-ai-frontend` |
+
+Images are tagged `git-<sha>` and `latest`. The Helm chart is
+`mongodb/web-app` v4.25.0.
+
+**Seeding on Kanopy** (one-time, after first deploy):
+
+```bash
+kubectl exec -n maap deploy/langchain-agentic-ai-backend-web-app -- \
+  agentic-ai seed --all
+```
+
+The backend's `agentic-ai serve` startup already calls
+`ensure_all_domain_indexes()`, so indexes exist before the first `/chat`
+request. Seeding adds the knowledge base documents and operational data.
+
+### Utility commands
+
+```bash
+# Show running Docker + Kanopy services
+scripts/deploy.sh --status
+
+# Tear down the Docker Compose stack
+scripts/deploy.sh --down
+```
+
+## Environment overrides
 
 | Variable | Default | Purpose |
-|---|---|---|
-| `COMPOSE` | `docker compose` | Override the compose CLI |
-| `HEALTH_URL` | `http://localhost:${AGENTIC_AI_PORT:-8011}/health` | Health probe target |
-| `TIMEOUT` | `120` | Seconds to wait for health |
-| `MONGODB_DB_PREFIX` | `agentic_ai` | DB prefix; final DB = `<prefix>_<domain>` |
-| `AGENTIC_AI_PORT` | `8011` | Host port mapped to container 8000 |
+|----------|---------|---------|
+| `COMPOSE` | `docker compose` | Override the compose CLI binary |
+| `AGENTIC_AI_PORT` | `8011` | Host port for backend (maps to container 8000) |
+| `FRONTEND_PORT` | `3000` | Host port for frontend |
+| `HEALTH_URL` | `http://localhost:${AGENTIC_AI_PORT}/health` | Health probe target |
+| `TIMEOUT` | `180` | Seconds to wait for health check |
+| `MONGODB_DB_PREFIX` | `agentic_ai` | DB-name prefix; final DB = `<prefix>_<domain>` |
+| `NO_BUILD` | `0` | Set to `1` to skip `docker compose build` |
+| `NO_SEED` | `0` | Set to `1` to skip seeding |
+| `NO_FRONTEND` | `0` | Set to `1` to start backend only |
 
-## Atlas bootstrap
+## How indexes and seeding work
 
-See [operators/atlas-cli-setup.md](operators/atlas-cli-setup.md) for the full Atlas
-CLI sequence. In summary:
+The system is designed so deployers never need to manually create indexes:
 
-```bash
-atlas clusters create agentic_ai \
-  --projectId "$ATLAS_PROJECT_ID" \
-  --provider AWS --region US_EAST_1 \
-  --tier M10 --mdbVersion 8.0
+1. **Server startup** (`agentic-ai serve`) calls `ensure_all_domain_indexes()`,
+   which iterates every domain pack and creates Atlas Vector Search, `$search`,
+   and TTL indexes in each per-domain database. This is idempotent.
 
-atlas clusters connectionStrings describe agentic_ai \
-  --projectId "$ATLAS_PROJECT_ID" -o json | jq -r '.standardSrv'
-# → set as MONGODB_URI in .env
-```
+2. **`agentic-ai seed`** (single domain) calls `ensure_indexes()` for the
+   active domain's DB before loading seeds.
 
-Then create every index the graph needs:
+3. **`agentic-ai seed --all`** iterates every domain pack and does
+   `ensure_indexes(db_name=...)` + seed for each.
 
-```bash
-uv run python -c "from agentic_ai.persistence.indexes import ensure_indexes; ensure_indexes()"
-```
+The three seeders per domain:
 
-`ensure_indexes()` is idempotent and can be re-run safely.
+| Seeder | Source file | Target collection |
+|--------|------------|-------------------|
+| Knowledge base | `seeds/knowledge_base.json` | `knowledge_base` (vector-embedded) |
+| Knowledge graph | `seeds/knowledge_graph.json` | Graph store (entity triples) |
+| Operational data | `seeds/operational/*.json` | One collection per JSON file name |
 
 ## Docker image
 
-The Dockerfile is a two-stage build that produces a minimal runtime image:
+The Dockerfile is a two-stage build:
 
 | Stage | Base image | Purpose |
-|---|---|---|
-| `build` | `ghcr.io/astral-sh/uv:python3.11-bookworm-slim` | Hydrate a venv from `uv.lock` with runtime deps only |
-| `runtime` | `python:3.11-slim-bookworm` | Non-root user, venv copy, FastAPI default command |
-
-Key characteristics:
-
-- `--no-dev` so pytest/ruff/mypy never ship in the image.
-- `UV_COMPILE_BYTECODE=1` precompiles `.pyc` files at build time.
-- Runs as the `agentic_ai` UID 1000 user.
-- Exposes `8000`.
-- Default command: `agentic-ai serve --host 0.0.0.0 --port 8000`.
-- `COPY domains ./domains` bakes a baseline of every shipped pack; `ENV DOMAINS_ROOT=/app/domains` tells the loader where to look. The compose file overlays this with a bind mount so operators can edit packs without rebuilding.
-
-### Build
+|-------|-----------|---------|
+| `build` | `ghcr.io/astral-sh/uv:python3.11-bookworm-slim` | Hydrate venv from `uv.lock` (no dev deps) |
+| `runtime` | `python:3.11-slim-bookworm` | Non-root UID 1000, venv copy, port 8000 |
 
 ```bash
+# Manual build
 docker build -t agentic_ai:local .
-```
 
-### Run
-
-```bash
-docker run --rm -p 8011:8000 \
-  --env-file .env \
+# Manual run (single domain)
+docker run --rm -p 8011:8000 --env-file .env \
   -e DOMAIN=healthcare \
   -v "$PWD/domains:/app/domains:ro" \
   agentic_ai:local
+
+# Seed inside a running container
+docker exec agentic_ai agentic-ai seed --all
 ```
 
-### Override the command
+## Docker Compose
 
-Run the seed loader for the active pack:
-
-```bash
-docker run --rm --env-file .env -e DOMAIN=healthcare \
-  -v "$PWD/domains:/app/domains:ro" \
-  agentic_ai:local agentic-ai seed
-```
-
-Run the streaming worker:
-
-```bash
-docker run --rm --env-file .env agentic_ai:local \
-  python -m agentic_ai.ingestion.stream_worker
-```
-
-### `docker-compose` (top level)
-
-`docker-compose.yml` at the repo root defines **two services**:
+`docker-compose.yml` defines two services:
 
 | Service | Host port | Purpose |
-|---|---|---|
-| `agentic_ai` | `${AGENTIC_AI_PORT:-8011}` → 8000 | FastAPI + SSE backend |
-| `frontend` | `${FRONTEND_PORT:-3000}` → 3000 | nginx-served React/Vite SPA; proxies `/api/*` to the backend |
+|---------|----------|---------|
+| `agentic_ai` | `${AGENTIC_AI_PORT:-8011}` -> 8000 | FastAPI + SSE backend |
+| `frontend` | `${FRONTEND_PORT:-3000}` -> 3000 | nginx React/Vite SPA; proxies `/api/*` |
 
-`DOMAIN` / `MONGODB_DB` / `FRONTEND_ORIGIN` are passed through from the host
-and `./domains:/app/domains:ro` is bind-mounted so pack changes take effect on
-container restart (no rebuild). `FRONTEND_ORIGIN` defaults to
-`http://localhost:3000` and is what the backend's CORS allowlist trusts when
-`ALLOW_INSECURE=false`.
+`./domains` is bind-mounted so pack changes take effect on restart (no
+rebuild). The frontend waits for the backend health gate via
+`depends_on: condition: service_healthy`.
 
-```bash
-# Single-backend, multi-domain web UI (default: all five packs live via
-# the sidebar; backend falls back to DOMAIN when no X-Domain header arrives)
-docker compose up -d
-open http://localhost:3000
+## Multi-domain architecture
 
-# Override ports if your host has conflicts
-AGENTIC_AI_PORT=8015 FRONTEND_PORT=3005 docker compose up -d
+A single backend serves every installed pack concurrently:
 
-# Single-domain demo (backend-only; useful for curl-driven tests)
-DOMAIN=healthcare docker compose up -d agentic_ai
-docker compose exec -T agentic_ai agentic-ai seed
-```
+- The web UI sends an `X-Domain` HTTP header with each request
+- The backend resolves the pack and routes to a per-domain database
+  (`agentic_ai_finance`, `agentic_ai_healthcare`, etc.)
+- Checkpoint state, chat history, and long-term memory are scoped per
+  domain so they never bleed across packs
+- `GET /domains` returns the list of available packs for the UI sidebar
 
-The health check polls `http://127.0.0.1:8000/health` every 10 s. The
-frontend container waits for the backend's health gate via
-`depends_on: condition: service_healthy`. `scripts/demo.sh <domain>` wraps
-the whole sequence for a single domain.
+## Kanopy environment files
 
-### Multi-domain deployment
-
-A single backend can serve every installed pack concurrently — the web UI
-picks the active pack via the `X-Domain` HTTP header and the backend routes
-each request to a per-domain DB (`{MONGODB_DB}_{domain}`). See
-[api-reference.md](api-reference.md#http-api) and
-[configuration.md](configuration.md#multi-domain-runtime-db-routing).
-`scripts/demo.sh <domain>` is still the quickest path for a single-pack demo
-(it pre-seeds and pins `MONGODB_DB` so the server bypasses the multi-domain
-resolver).
+| File | Service | Notable settings |
+|------|---------|-----------------|
+| `environments/backend.yaml` | Backend | Secrets from K8s secret `langchain-agentic-ai-secrets`; LLM = `global.anthropic.claude-sonnet-4-6`; Voyage = `voyage-4` / `voyage-4-lite` |
+| `environments/frontend.yaml` | Frontend | Minimal (static files only) |
 
 ## Streaming stack
 
 A separate compose file at `streaming/docker-compose.yml` brings up Kafka,
-Zookeeper, and the synthetic event producer. See [streaming.md](streaming.md)
-for the full setup.
+Zookeeper, and the synthetic event producer for the Atlas Stream Processing
+demo. See [streaming.md](streaming.md).
 
 ```bash
 cd streaming && docker compose up -d
 ```
 
-## LangGraph deploy
+## LangGraph Studio
 
-The `langgraph.json` manifest at the repo root declares a single graph:
-
-```json
-{
-  "dependencies": ["."],
-  "graphs": { "agentic_ai": "./src/agentic_ai/graph.py:build_graph" },
-  "env": ".env",
-  "python_version": "3.11"
-}
+```bash
+uv run langgraph dev
 ```
 
-Run it locally with `uv run langgraph dev` (opens the LangGraph Studio
-playground). Deploy to LangGraph Platform by following the platform's deploy
-workflow - the manifest is already compatible.
+Opens the LangGraph playground for stepping through the graph and inspecting
+state at each super-step.
 
 ## Production checklist
 
-- **Cluster tier**: M10 or higher. Lower tiers cannot host Vector Search
-  dedicated nodes or Atlas Stream Processing.
-- **Indexes**: run `ensure_indexes()` once from a bootstrap job bound to the
-  `agentic_ai_admin` Atlas role, then rotate the admin credential.
-- **RBAC**: follow [operators/rbac-example.md](operators/rbac-example.md) -
-  separate credentials for app runtime, data agent, ingestion, and DDL.
-- **IP access list**: restrict to runtime VPC CIDRs and CI egress. No laptops.
-- **Secrets**: keep `.env` out of images. Provide via AWS Secrets Manager,
-  Vault, or the platform's secret store; `docker-compose` uses `env_file`
-  only for local dev.
-- **LLM cache**: `SEMANTIC_CACHE_THRESHOLD` defaults to 0.9. Drop it lower
-  only after measuring cache-hit false-positive rates.
-- **Hops**: `MAX_HOPS` defaults to 8. Instrument and alert on the
-  `hop_count > MAX_HOPS` warning log - it indicates the supervisor is
-  looping on user traffic.
-- **Health check**: the Docker health check is a Python one-liner hitting
-  `/health`. Behind a load balancer, point the LB probe at `/health` too.
-- **Observability**: enable LangSmith tracing (`LANGSMITH_TRACING=true`
-  plus `LANGSMITH_API_KEY`) in every non-dev environment.
-- **TLS**: never set `ALLOW_INSECURE=true` outside local dev.
+- **Cluster tier**: M10 or higher (Vector Search + Stream Processing)
+- **Indexes**: handled automatically by `agentic-ai serve` and
+  `agentic-ai seed` -- no manual `ensure_indexes()` call needed
+- **RBAC**: see [operators/rbac-example.md](operators/rbac-example.md)
+- **IP access list**: restrict to runtime VPC CIDRs and CI egress
+- **Secrets**: provide via AWS Secrets Manager, Vault, or K8s secrets;
+  `docker-compose` uses `env_file` for local dev only
+- **TLS**: never set `ALLOW_INSECURE=true` outside local dev
+- **Observability**: enable LangSmith tracing in every non-dev environment
+- **Cache**: `SEMANTIC_CACHE_THRESHOLD` defaults to 0.9; lower after
+  measuring false-positive rates
+- **Hops**: `MAX_HOPS` defaults to 8; alert on the `hop_count > MAX_HOPS`
+  warning log
+
+## Troubleshooting
+
+| Symptom | Cause | Fix |
+|---------|-------|-----|
+| Health check times out | Container can't reach Atlas | Check `MONGODB_URI` in `.env`; verify network/VPN |
+| Seed fails with "permission denied" | Atlas user lacks write permissions | Use an admin role for initial seed; see [rbac-example.md](operators/rbac-example.md) |
+| Empty search results after deploy | Indexes not created or data not seeded | Run `agentic-ai seed --all` inside the container |
+| `QUERY REFUSED: disallowed collection ''` | Stale backend image without collection-parsing fix | Rebuild: `NO_BUILD=0 scripts/deploy.sh --all` |
+| SSE stream shows internal reasoning | Stale backend image without SSE filter fix | Rebuild and redeploy |
+| Kanopy deploy doesn't trigger | Not on `main` branch or push failed | Check `git log --oneline -1` matches remote |
+| `kubectl exec` fails with Unauthorized | OIDC token expired | Run `kubectl oidc-login` or re-auth via browser |

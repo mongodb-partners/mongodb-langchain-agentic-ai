@@ -1,3 +1,6 @@
+# Secrets
+token.txt
+
 # Python
 __pycache__/
 *.py[cod]
@@ -32,3 +35,6 @@ htmlcov/
 frontend/node_modules/
 frontend/dist/
 frontend/tsconfig.tsbuildinfo
+
+# Internal / not-for-publication
+archive/

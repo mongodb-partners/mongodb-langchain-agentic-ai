@@ -67,7 +67,7 @@ rebuild - just restart the container.
 ## Path-traversal safety
 
 `Settings` validates `DOMAIN` as a simple identifier: values containing `/`,
-`\`, or `..` are rejected at startup. `scripts/demo.sh` applies the same check
+`\`, or `..` are rejected at startup. `scripts/deploy.sh` applies the same check
 before invoking compose.
 
 ## Retargeting recipe
@@ -122,7 +122,7 @@ before invoking compose.
    ```
 
    The loader isolates you to `agentic_ai_my_industry` when called via
-   `scripts/demo.sh my_industry`, or to whatever `MONGODB_DB` resolves to in
+   `scripts/deploy.sh my_industry`, or to whatever `MONGODB_DB` resolves to in
    your shell otherwise.
 
 8. **Validate:**
@@ -189,7 +189,7 @@ DOMAIN=finance MONGODB_DB=agentic_ai_finance docker compose up -d
 docker compose exec -T agentic_ai agentic-ai seed
 ```
 
-`scripts/demo.sh <domain>` wraps this sequence: it validates the pack exists,
+`scripts/deploy.sh <domain>` wraps this sequence: it validates the pack exists,
 sets `MONGODB_DB=agentic_ai_<domain>` for isolation, brings up compose, waits
 for `/health`, and runs the seed command.
 

@@ -47,36 +47,33 @@ for every supported variable.
 The TLS validator rejects any non-`mongodb+srv://` URI that does not include
 `tls=true`. For local testing only, set `ALLOW_INSECURE=true`.
 
-## 3. Provision Atlas indexes
+## 3. Seed sample data (indexes are created automatically)
 
-Every index the graph needs is created by `ensure_indexes()`:
-
-```bash
-uv run python -c "from agentic_ai.persistence.indexes import ensure_indexes; ensure_indexes()"
-```
-
-This is idempotent; it is safe to re-run. Atlas Vector Search indexes take a
-minute or two to become queryable.
-
-## 4. Seed sample data
+Atlas indexes and sample data are provisioned in a single step. `agentic-ai seed`
+calls `ensure_indexes()` before loading data, so there is no separate index
+creation step.
 
 ```bash
-# Default (reference pack): orders / customers / products
+# Seed one domain (default: reference)
 uv run agentic-ai seed
 
-# Pick a different pack - no code or image changes needed
+# Seed a specific domain
 DOMAIN=healthcare uv run agentic-ai seed
+
+# Seed every domain at once (all 5 packs, each into its own database)
+uv run agentic-ai seed --all
 ```
 
-This loads three fixture files from the active pack's `domains/<DOMAIN>/seeds/`:
+Each domain loads three fixture files from `domains/<DOMAIN>/seeds/`:
 
 - `knowledge_base.json` - embedded into the vector KB
 - `knowledge_graph.json` - extracted into the graph KB
 - `operational/*.json` - bulk-inserted into the pack's operational collections
   (e.g. `customers` / `orders` / `products` for `retail`;
-  `patients` / `encounters` / `medications` for `healthcare`).
+  `patients` / `encounters` / `medications` for `healthcare`)
 
-`DOMAIN` defaults to `reference`. See
+Atlas Vector Search indexes take a minute or two to become queryable after
+creation. `DOMAIN` defaults to `reference`. See
 [domain-adaptation.md](domain-adaptation.md) for the full pack model and the
 list of shipped packs.
 
@@ -126,7 +123,7 @@ SSE frames arrive one `data:` line at a time, ending with `event: done`.
 For the whole sequence (compose up → health → seed → URL), use:
 
 ```bash
-scripts/demo.sh healthcare
+scripts/deploy.sh healthcare
 ```
 
 Re-run with a different `<domain>` to swap packs. The container does not

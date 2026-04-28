@@ -1,0 +1,5 @@
+# Agentic AI - React/Vite frontend (nginx proxy to backend)
+# No secrets needed - static files only, nginx proxies /api/* to backend
+
+env:
+    APP_ENV: staging

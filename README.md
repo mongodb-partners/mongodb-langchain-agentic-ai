@@ -40,10 +40,10 @@ rebuild, no changes to persistence, tools, agents, graph, or interfaces.
 
 ```bash
 cp .env.example .env                  # set MONGODB_URI, VOYAGE_API_KEY, AWS creds
-scripts/demo.sh healthcare            # or: reference | finance | telco | retail
+scripts/deploy.sh healthcare            # or: reference | finance | telco | retail
 ```
 
-`scripts/demo.sh <domain>` brings up the compose stack, waits for `/health`,
+`scripts/deploy.sh <domain>` brings up the compose stack, waits for `/health`,
 seeds the chosen pack into an isolated database (`agentic_ai_<domain>`), and
 prints the base URL. Re-run with a different `<domain>` to swap packs; no
 rebuild, because `domains/` is bind-mounted into the container.

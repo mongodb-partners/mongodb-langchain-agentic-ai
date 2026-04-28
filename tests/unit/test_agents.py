@@ -359,14 +359,14 @@ def test_TC_05_030_build_graph_binds_checkpointer_and_store(clear_config_cache) 
     """build_graph compiles with both checkpointer= and store= kwargs."""
     with patch("agentic_ai.graph.build_checkpointer") as bc, patch(
         "agentic_ai.graph.build_store"
-    ) as bs, patch("agentic_ai.graph.install_semantic_cache"):
+    ) as bs:
         bc.return_value = MagicMock()
         bs.return_value = MagicMock()
         fake_compiled = MagicMock()
         with patch("langgraph.graph.StateGraph.compile", return_value=fake_compiled) as compile_spy:
             from agentic_ai.graph import build_graph
 
-            build_graph()
+            build_graph("reference")
             _, kwargs = compile_spy.call_args
             assert kwargs["checkpointer"] is bc.return_value
             assert kwargs["store"] is bs.return_value

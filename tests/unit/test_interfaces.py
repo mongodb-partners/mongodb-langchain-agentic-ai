@@ -37,8 +37,8 @@ def test_client():
     fake_graph = MagicMock()
 
     async def _astream_events(*_args, **_kwargs):
-        yield {"event": "on_chat_model_stream", "data": {"chunk": MagicMock(content="Hello")}}
-        yield {"event": "on_chat_model_stream", "data": {"chunk": MagicMock(content=" world")}}
+        yield {"event": "on_chat_model_stream", "metadata": {"langgraph_node": "writing"}, "data": {"chunk": MagicMock(content="Hello")}}
+        yield {"event": "on_chat_model_stream", "metadata": {"langgraph_node": "writing"}, "data": {"chunk": MagicMock(content=" world")}}
 
     fake_graph.astream_events = _astream_events
     fake_history = MagicMock()
@@ -104,8 +104,7 @@ def test_TC_07_023_cli_appends_to_chat_history(clear_config_cache, capsys) -> No
         rc = main(["chat", "--once", "hello", "--user", "u1", "--thread", "t1"])
 
     assert rc == 0
-    # CLI path is env-driven (no multi-domain); thread_id is pass-through.
-    bch.assert_called_once_with("t1")
+    bch.assert_called_once_with("t1", db_name="agentic_ai_test_reference")
     fake_history.add_user_message.assert_called_once_with("hello")
     fake_history.add_ai_message.assert_called_once_with("Hi there!")
 
@@ -167,7 +166,7 @@ def test_TC_07_052_chat_swallows_history_append_errors(clear_config_cache) -> No
     fake_graph = MagicMock()
 
     async def _astream_events(*_args, **_kwargs):
-        yield {"event": "on_chat_model_stream", "data": {"chunk": MagicMock(content="ok")}}
+        yield {"event": "on_chat_model_stream", "metadata": {"langgraph_node": "writing"}, "data": {"chunk": MagicMock(content="ok")}}
 
     fake_graph.astream_events = _astream_events
     fake_history = MagicMock()
@@ -238,7 +237,7 @@ def test_TC_07_054_chat_default_thread_id(clear_config_cache) -> None:
     fake_graph = MagicMock()
 
     async def _astream_events(*_args, **_kwargs):
-        yield {"event": "on_chat_model_stream", "data": {"chunk": MagicMock(content="x")}}
+        yield {"event": "on_chat_model_stream", "metadata": {"langgraph_node": "writing"}, "data": {"chunk": MagicMock(content="x")}}
 
     fake_graph.astream_events = _astream_events
     fake_history = MagicMock()
@@ -384,23 +383,21 @@ def test_TC_07_031_cli_seed_subcommand(clear_config_cache, capsys) -> None:
 
 
 def test_TC_FIX_009_cli_serve_creates_indexes_before_boot(clear_config_cache) -> None:
-    """Regression: `agentic-ai serve` must call `ensure_indexes()` before handing
-    over to uvicorn. Without this, a cold-start server (no prior seed) has no
-    vector indexes on the active database; the first /chat request hits
-    `MongoDBAtlasVectorSearch.similarity_search` against a missing index and
+    """Regression: `agentic-ai serve` must call `ensure_all_domain_indexes()`
+    before handing over to uvicorn. Without this, a cold-start server (no prior
+    seed) has no vector indexes on per-domain databases; the first /chat request
+    hits `MongoDBAtlasVectorSearch.similarity_search` against a missing index and
     the semantic cache queries an uncreated cache index. The call is idempotent,
     so repeat boots remain safe.
     """
     with patch(
-        "agentic_ai.persistence.indexes.ensure_indexes"
+        "agentic_ai.persistence.indexes.ensure_all_domain_indexes"
     ) as ensure, patch("uvicorn.run") as run:
         from agentic_ai.cli import main
 
         main(["serve", "--host", "127.0.0.1", "--port", "8000"])
 
-    assert ensure.called, "serve must call ensure_indexes() before uvicorn.run"
-    # Order matters: indexes must exist when the ASGI factory runs its first graph.invoke.
-    assert ensure.call_args_list[0].args == ()  # sanity: no args expected
+    assert ensure.called, "serve must call ensure_all_domain_indexes() before uvicorn.run"
     assert run.called
 
 
@@ -429,7 +426,7 @@ def test_TC_FIX_008_cli_seed_creates_indexes_before_ingest(clear_config_cache) -
     """Regression: `agentic-ai seed` must call `ensure_indexes()` before
     `seed_all()`. Without this, a fresh per-domain DB ends up with embedded
     documents but no vector index to retrieve them against, and domain swaps
-    via `scripts/demo.sh` silently ship an unsearchable knowledge base.
+    via `scripts/deploy.sh` silently ship an unsearchable knowledge base.
 
     Ordering matters: the vector and $search indexes must exist when the
     seeder's `add_texts` call fires so Atlas accepts the writes and starts
@@ -437,7 +434,7 @@ def test_TC_FIX_008_cli_seed_creates_indexes_before_ingest(clear_config_cache) -
     """
     call_order: list[str] = []
 
-    def _fake_ensure() -> None:
+    def _fake_ensure(**_kw) -> None:
         call_order.append("ensure_indexes")
 
     def _fake_seed(*_a, **_k):
@@ -624,7 +621,7 @@ def _multi_domain_client():  # type: ignore[no-untyped-def]
     fake_graph = MagicMock()
 
     async def _astream_events(*_args, **_kwargs):
-        yield {"event": "on_chat_model_stream", "data": {"chunk": MagicMock(content="tok")}}
+        yield {"event": "on_chat_model_stream", "metadata": {"langgraph_node": "writing"}, "data": {"chunk": MagicMock(content="tok")}}
 
     fake_graph.astream_events = _astream_events
     fake_history = MagicMock()

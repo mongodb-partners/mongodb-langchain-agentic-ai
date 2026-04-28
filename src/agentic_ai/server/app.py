@@ -164,6 +164,14 @@ def create_app() -> FastAPI:
                     input_state, config=config, version="v2"
                 ):
                     if event.get("event") == "on_chat_model_stream":
+                        # Only stream tokens from the writing node — the
+                        # user-facing final answer. Intermediate specialist
+                        # nodes (search, data, reasoning) and the supervisor
+                        # emit internal chain-of-thought, tool-call JSON, and
+                        # routing scaffolding that must never reach the browser.
+                        node = (event.get("metadata") or {}).get("langgraph_node")
+                        if node != "writing":
+                            continue
                         chunk = event["data"].get("chunk")
                         text = _token_text(getattr(chunk, "content", None))
                         if text:

@@ -23,7 +23,12 @@ from .graph import build_graph
 
 def _default_target():  # type: ignore[no-untyped-def]
     """Return a dataset-compatible target callable: ``{"message": str} -> {"answer": str}``."""
-    graph = build_graph()
+    from .config import get_settings
+    from .domain_pack import db_for
+
+    domain = get_settings().domain
+    db_name = db_for(domain)
+    graph = build_graph(domain=domain)
 
     def target(inputs: dict[str, Any]) -> dict[str, Any]:
         message = inputs.get("message") or inputs.get("question") or ""
@@ -33,7 +38,14 @@ def _default_target():  # type: ignore[no-untyped-def]
                 "hop_count": 0,
                 "user_id": "evals",
             },
-            config={"configurable": {"thread_id": "evals", "user_id": "evals"}},
+            config={
+                "configurable": {
+                    "thread_id": "evals",
+                    "user_id": "evals",
+                    "domain": domain,
+                    "db_name": db_name,
+                }
+            },
         )
         msgs = state.get("messages", []) if isinstance(state, dict) else []
         answer = ""

@@ -83,8 +83,9 @@ def test_TC_09_010_graph_rag_end_to_end(atlas_uri: str, atlas_client, thread_id:
     n = seed_knowledge_graph()
     assert n >= 1, "knowledge_graph.json must contain at least one document"
 
-    graph = build_graph()
-    cfg = {"configurable": {"thread_id": thread_id, "user_id": "e2e-kg-user"}}
+    domain = config.get_settings().domain
+    graph = build_graph(domain)
+    cfg = {"configurable": {"thread_id": thread_id, "user_id": "e2e-kg-user", "domain": domain}}
 
     # Ask a question whose answer hinges on entity relationships the KG encodes:
     # "Atlas Stream Processing reads from Kafka and writes to MongoDB collections."
